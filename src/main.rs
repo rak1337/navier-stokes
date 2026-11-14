@@ -1,0 +1,431 @@
+use clap::{Args, Parser, Subcommand};
+use navier::output::{self, GifOut, VideoOut};
+use navier::render::{Mode, Renderer};
+use navier::scenarios::{self, Params};
+use navier::{audio, validation};
+use std::path::PathBuf;
+use std::process::ExitCode;
+use std::time::Instant;
+
+/// 2D Navier-Stokes simulator (lattice Boltzmann + Smagorinsky LES).
+#[derive(Parser)]
+#[command(name = "nsim", version)]
+struct Cli {
+    /// With no subcommand, opens the studio.
+    #[command(subcommand)]
+    cmd: Option<Cmd>,
+}
+
+#[derive(Subcommand)]
+enum Cmd {
+    /// List built-in scenarios.
+    List,
+    /// Run a scenario and write images, video, sound and a CSV history.
+    Run(RunArgs),
+    /// Open the interactive studio: watch, steer and take apart a running flow.
+    Studio {
+        /// Scenario to open with (default racecar).
+        scenario: Option<String>,
+    },
+    /// Check the solver against analytic and benchmark solutions.
+    Validate {
+        /// Also run the slower cavity Re=1000 and cylinder Strouhal checks.
+        #[arg(long)]
+        full: bool,
+    },
+    /// Grid-convergence studies and the Schäfer–Turek cylinder benchmark. Writes CSV tables and
+    /// a Markdown report.
+    Study(StudyArgs),
+}
+
+#[derive(Args)]
+struct StudyArgs {
+    /// all, taylor-green, cylinder (Schäfer–Turek 2D-1, Re 20) or cylinder-2d2 (Re 100).
+    #[arg(default_value = "all")]
+    which: String,
+    /// Cylinder diameters in cells, each a multiple of 10.
+    #[arg(long, value_delimiter = ',', default_value = "10,20,40")]
+    d: Vec<usize>,
+    /// Taylor–Green grid sizes.
+    #[arg(long, value_delimiter = ',', default_value = "16,32,64,128,256")]
+    n: Vec<usize>,
+    /// Wall models for the cylinder: staircase, bouzidi or both.
+    #[arg(long, default_value = "both")]
+    walls: String,
+    /// Mean inflow Ū at the smallest diameter (peak inflow is 1.5 Ū).
+    #[arg(long, default_value_t = 0.06)]
+    u: f64,
+    /// Velocity scaling with D: diffusive (Ū ∝ 1/D, fixed τ) or acoustic (fixed Ū).
+    #[arg(long, default_value = "diffusive")]
+    scaling: String,
+    /// Output directory.
+    #[arg(short, long, default_value = "out/study")]
+    out: PathBuf,
+}
+
+#[derive(Args)]
+struct RunArgs {
+    /// Scenario name (see `nsim list`).
+    scenario: String,
+    /// Grid width in cells.
+    #[arg(long)]
+    nx: Option<usize>,
+    /// Grid height in cells.
+    #[arg(long)]
+    ny: Option<usize>,
+    /// Reynolds number on the scenario's reference length.
+    #[arg(long)]
+    re: Option<f64>,
+    /// Reference velocity in lattice units (keep <= 0.1).
+    #[arg(long)]
+    u: Option<f64>,
+    /// Smagorinsky constant; 0 turns LES off.
+    #[arg(long)]
+    les: Option<f64>,
+    /// Obstacle image for `custom` (dark pixels = solid).
+    #[arg(long)]
+    mask: Option<PathBuf>,
+    /// NACA 4-digit code for `airfoil`.
+    #[arg(long)]
+    naca: Option<String>,
+    /// Angle of attack in degrees for `airfoil`.
+    #[arg(long)]
+    aoa: Option<f64>,
+    /// Rayleigh number for `rayleigh-benard`.
+    #[arg(long)]
+    ra: Option<f64>,
+    /// Prandtl number for `rayleigh-benard`.
+    #[arg(long)]
+    pr: Option<f64>,
+    /// Resolution multiplier on the scenario's default grid (e.g. 1.5).
+    #[arg(long)]
+    detail: Option<f64>,
+    /// Body shape for `cylinder`: circle, square, diamond, ellipse, plate, wedge.
+    #[arg(long)]
+    shape: Option<String>,
+    /// Body size as a fraction of the domain (cylinder D/H, airfoil chord/H, ...).
+    #[arg(long)]
+    size: Option<f64>,
+    /// Random seed for the `city` layout.
+    #[arg(long)]
+    seed: Option<u64>,
+    /// Number of time steps.
+    #[arg(long)]
+    steps: Option<u64>,
+    /// Steps between rendered frames.
+    #[arg(long)]
+    every: Option<u64>,
+    /// Output directory (default out/<scenario>).
+    #[arg(long, short)]
+    out: Option<PathBuf>,
+    /// View: art, dye, vorticity, speed, pressure, temperature.
+    #[arg(long)]
+    mode: Option<Mode>,
+    /// Integer pixels per cell (default: about 1080 px wide for the art view, else 1).
+    #[arg(long)]
+    scale: Option<usize>,
+    /// Steps to run before the first frame (default: the scenario's).
+    #[arg(long)]
+    warmup: Option<u64>,
+    /// Leave the equations out of the art view.
+    #[arg(long)]
+    no_equations: bool,
+    /// Write every frame as PNG.
+    #[arg(long)]
+    frames: bool,
+    /// Write an animated GIF.
+    #[arg(long)]
+    gif: bool,
+    /// Write an MP4 (needs ffmpeg; falls back to GIF).
+    #[arg(long)]
+    video: bool,
+    /// Write a WAV sonification of the wake (muxed into the MP4 when possible).
+    #[arg(long)]
+    audio: bool,
+    /// Open the scenario in the studio instead of writing files.
+    #[arg(long)]
+    live: bool,
+    /// Frames per second for GIF/MP4/audio timing.
+    #[arg(long, default_value_t = 30)]
+    fps: u32,
+    /// Worker threads (default: all cores).
+    #[arg(long)]
+    threads: Option<usize>,
+}
+
+fn main() -> ExitCode {
+    let cli = Cli::parse();
+    let res = match cli.cmd.unwrap_or(Cmd::Studio { scenario: None }) {
+        Cmd::Studio { scenario } => studio(scenario.as_deref().unwrap_or("racecar"), &Params::default()),
+        Cmd::List => {
+            println!("{:<18} {:<12} {:<16} description", "scenario", "kind", "--re length");
+            for s in scenarios::LIST {
+                println!("{:<18} {:<12} {:<16} {}", s.name, s.kind, s.reference, s.about);
+            }
+            Ok(())
+        }
+        Cmd::Validate { full } => validate(full),
+        Cmd::Study(a) => study(a),
+        Cmd::Run(a) => run(a),
+    };
+    match res {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("error: {e}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn validate(full: bool) -> Result<(), String> {
+    let t0 = Instant::now();
+    let checks = validation::run_all(full);
+    println!("{:<26} {:<20} {:>10} {:>8}  result", "case", "metric", "value", "limit");
+    let mut ok = true;
+    for c in &checks {
+        ok &= c.pass;
+        println!(
+            "{:<26} {:<20} {:>10.2e} {:>8.0e}  {}  ({})",
+            c.name,
+            c.metric,
+            c.value,
+            c.tolerance,
+            if c.pass { "PASS" } else { "FAIL" },
+            c.detail
+        );
+    }
+    println!("{:.1}s", t0.elapsed().as_secs_f64());
+    if ok {
+        Ok(())
+    } else {
+        Err("validation failed".into())
+    }
+}
+
+fn study(a: StudyArgs) -> Result<(), String> {
+    use navier::benchmark::{self, Case, Walls};
+    use navier::study;
+    let walls = match a.walls.as_str() {
+        "staircase" => vec![Walls::Staircase],
+        "bouzidi" => vec![Walls::Bouzidi],
+        "both" => vec![Walls::Staircase, Walls::Bouzidi],
+        w => return Err(format!("unknown wall model {w}")),
+    };
+    if let Some(&d) = a.d.iter().find(|&&d| d < 10 || d % 10 != 0) {
+        return Err(format!("D = {d}: diameters must be multiples of 10"));
+    }
+    let d0 = *a.d.iter().min().ok_or("no diameters")? as f64;
+    let (u0, diffusive) = (a.u, a.scaling == "diffusive");
+    let u_mean = move |d: usize| if diffusive { u0 * d0 / d as f64 } else { u0 };
+    let t0 = Instant::now();
+    let (mut tg, mut cyl) = (Vec::new(), Vec::new());
+    match a.which.as_str() {
+        "all" | "taylor-green" | "cylinder" => {
+            if a.which != "cylinder" {
+                eprintln!("Taylor-Green convergence, N = {:?}", a.n);
+                tg = study::taylor_green(&a.n, 0.6, 0.08);
+                for p in &tg {
+                    eprintln!("  N={:<4} u0={:.4} steps={:<7} L2 error={:.3e}  ({:.1}s)", p.n, p.u0, p.steps, p.error, p.seconds);
+                }
+            }
+            if a.which != "taylor-green" {
+                eprintln!("Schafer-Turek 2D-1 (Re 20), D = {:?}, {} scaling", a.d, a.scaling);
+                cyl = study::cylinder(&a.d, &walls, u_mean, true);
+            }
+        }
+        "cylinder-2d2" => {
+            for &w in &walls {
+                for &d in &a.d {
+                    let c = Case { d, re: 100.0, u_mean: u_mean(d), walls: w };
+                    let o = benchmark::run_periodic(&c, 60.0, 30.0);
+                    println!(
+                        "2D-2 {:<9} D={:<3} C_d,max={:.4} C_l,max={:.4} St={:.4}  ({} steps, {:.0}s, {:.0} MLUPS)",
+                        w.name(),
+                        d,
+                        o.cd_max.unwrap_or(f64::NAN),
+                        o.cl_max.unwrap_or(f64::NAN),
+                        o.st.unwrap_or(f64::NAN),
+                        o.steps,
+                        o.seconds,
+                        o.mlups
+                    );
+                }
+            }
+            return Ok(());
+        }
+        w => return Err(format!("unknown study {w}")),
+    }
+    let md = study::write(&a.out, &tg, &cyl).map_err(|e| e.to_string())?;
+    println!("{md}");
+    println!("wrote {} ({:.0}s)", a.out.display(), t0.elapsed().as_secs_f64());
+    Ok(())
+}
+
+#[cfg(feature = "studio")]
+fn studio(name: &str, p: &Params) -> Result<(), String> {
+    navier::studio::run(name, p.clone())
+}
+
+#[cfg(not(feature = "studio"))]
+fn studio(_: &str, _: &Params) -> Result<(), String> {
+    Err("built without the `studio` feature; use `nsim run <scenario>`".into())
+}
+
+fn run(a: RunArgs) -> Result<(), String> {
+    if let Some(t) = a.threads {
+        rayon::ThreadPoolBuilder::new().num_threads(t).build_global().map_err(|e| e.to_string())?;
+    }
+    let params = Params {
+        nx: a.nx,
+        ny: a.ny,
+        re: a.re,
+        u: a.u,
+        les: a.les,
+        mask: a.mask.clone(),
+        naca: a.naca.clone(),
+        aoa: a.aoa,
+        ra: a.ra,
+        pr: a.pr,
+        detail: a.detail,
+        shape: a.shape.clone(),
+        size: a.size,
+        seed: a.seed,
+        ..Default::default()
+    };
+    if a.live {
+        return studio(&a.scenario, &params);
+    }
+    let mut sim = scenarios::build(&a.scenario, &params)?;
+    for line in sim.describe() {
+        println!("{line}");
+    }
+    let steps = a.steps.unwrap_or(sim.default_steps);
+    let every = a.every.unwrap_or(sim.default_every).max(1);
+    let warmup = a.warmup.unwrap_or(sim.default_warmup);
+    let mode = a.mode.unwrap_or(sim.default_mode);
+    let mut renderer = Renderer::new(mode, a.scale.unwrap_or_else(|| Renderer::auto_scale(mode, sim.lbm.nx)));
+    renderer.art.header = !a.no_equations;
+    if mode == Mode::Art {
+        sim.enable_tracers();
+        if !renderer.art.has_fonts() && !a.no_equations {
+            eprintln!("note: no serif fonts found (STIX Two, Times, Liberation, DejaVu); set NSIM_FONT_DIR to show the equations");
+        }
+    }
+
+    let out = a.out.clone().unwrap_or_else(|| PathBuf::from("out").join(&sim.name));
+    std::fs::create_dir_all(&out).map_err(|e| format!("creating {}: {e}", out.display()))?;
+    let (w, h) = renderer.size(&sim);
+
+    let mut want_gif = a.gif;
+    let mut video = None;
+    if a.video {
+        if output::ffmpeg_available() {
+            video = Some(VideoOut::new(&out.join("video.mp4"), w, h, a.fps)?);
+        } else {
+            eprintln!("note: ffmpeg not found, writing animation.gif instead of video.mp4");
+            want_gif = true;
+        }
+    }
+    let mut gif = if want_gif { Some(GifOut::new(&out.join("animation.gif"), w, h, a.fps)?) } else { None };
+    if a.frames {
+        std::fs::create_dir_all(out.join("frames")).map_err(|e| e.to_string())?;
+    }
+
+    println!(
+        "run        {warmup} warm-up + {steps} steps, frame every {every}, mode {}, {w}x{h} px, output {}",
+        renderer.mode.name(),
+        out.display()
+    );
+    let t0 = Instant::now();
+    let mut frames = 0u64;
+    let cells = (sim.lbm.nx * sim.lbm.ny) as f64;
+    let mut last_report = Instant::now();
+    for _ in 0..warmup {
+        sim.step();
+        if sim.lbm.time % 500 == 0 && !sim.lbm.is_healthy() {
+            return Err("unstable during warm-up. Try a lower --re, a higher --les or a lower --u.".into());
+        }
+        if last_report.elapsed().as_secs_f64() > 2.0 {
+            let dt = t0.elapsed().as_secs_f64();
+            eprint!("\r  warm-up {:>7}/{warmup}  {:6.0} MLUPS  ", sim.lbm.time, sim.lbm.time as f64 * cells / dt / 1e6);
+            last_report = Instant::now();
+        }
+    }
+    let first_sample = sim.history.len();
+    let t0 = Instant::now();
+    for step in 1..=steps {
+        sim.step();
+        if step % 500 == 0 && !sim.lbm.is_healthy() {
+            return Err(format!(
+                "unstable at step {step} (NaN or negative density). Try a lower --re, a higher --les (e.g. 0.18), \
+                 a lower --u, or a finer grid."
+            ));
+        }
+        if step % every == 0 {
+            let need = a.frames || gif.is_some() || video.is_some();
+            if need {
+                let rgb = renderer.render(&sim);
+                if a.frames {
+                    output::save_png(&out.join("frames").join(format!("{frames:05}.png")), w, h, &rgb)?;
+                }
+                if let Some(g) = gif.as_mut() {
+                    g.push(&rgb)?;
+                }
+                if let Some(v) = video.as_mut() {
+                    v.push(&rgb)?;
+                }
+            }
+            frames += 1;
+        }
+        if last_report.elapsed().as_secs_f64() > 2.0 || step == steps {
+            let dt = t0.elapsed().as_secs_f64();
+            eprint!(
+                "\r  step {step:>7}/{steps}  {:5.1}%  {:6.0} MLUPS  {:5.1}s  ",
+                100.0 * step as f64 / steps as f64,
+                step as f64 * cells / dt / 1e6,
+                dt
+            );
+            last_report = Instant::now();
+        }
+    }
+    eprintln!();
+
+    let rgb = renderer.render(&sim);
+    output::save_png(&out.join("final.png"), w, h, &rgb)?;
+    sim.write_history(&out.join("history.csv")).map_err(|e| e.to_string())?;
+    let mut written = vec!["final.png".to_string(), "history.csv".to_string()];
+    if a.frames {
+        written.push(format!("frames/ ({frames} PNGs)"));
+    }
+    if gif.is_some() {
+        written.push("animation.gif".into());
+    }
+    drop(gif);
+    let video_path = match video {
+        Some(v) => {
+            let p = v.path.clone();
+            v.finish()?;
+            written.push("video.mp4".into());
+            Some(p)
+        }
+        None => None,
+    };
+    if a.audio {
+        let seconds = (frames as f64 / a.fps as f64).max(1.0);
+        let samples = audio::sonify(&sim.history[first_sample..], seconds, 44_100);
+        let wav = out.join("wake.wav");
+        output::write_wav(&wav, &samples, 44_100)?;
+        written.push("wake.wav".into());
+        if let Some(vp) = &video_path {
+            let av = out.join("video_with_sound.mp4");
+            output::mux_audio(vp, &wav, &av)?;
+            written.push("video_with_sound.mp4".into());
+        }
+    }
+
+    for line in sim.summary() {
+        println!("{line}");
+    }
+    println!("wrote      {} in {}", written.join(", "), out.display());
+    Ok(())
+}

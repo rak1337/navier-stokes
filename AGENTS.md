@@ -1,0 +1,32 @@
+# AGENTS.md
+
+A 2D lattice Boltzmann Navier–Stokes engine (Rust library `navier`, CLI `nsim`). See README.md for
+the method, the scenarios and the validation results.
+
+## Working rules
+
+- `cargo test --release` must pass, and `nsim validate --full` must pass after any change to
+  `lbm.rs`, `lattice.rs`, the boundaries or `diagnostics.rs`. Do not loosen a tolerance to get a
+  pass. Find the cause instead.
+- The kernel in `lbm.rs` sets the throughput. Measure MLUPS (it is printed during `nsim run`)
+  before and after a change to it.
+- Lattice velocities stay at or below 0.1. New flow scenarios start from rest and use the inlet
+  ramp and sponge (`Sim::with_inlets`).
+- Boundaries that were tried and rejected: a velocity bounce-back (Ladd) inlet, which traps an
+  organ-pipe acoustic mode together with the pressure outlet, and a zero-gradient outflow, which
+  gives a cylinder Strouhal number that is too low.
+- Generated output goes to `out/`, which is not source.
+
+## Skills
+
+Selected with skill-hub from agent-skills on 2026-11-12. Re-run skill-hub when the work changes.
+
+| Skill | Why it is here |
+| --- | --- |
+| incremental-implementation | The solver grows one physical feature at a time (boundaries, LES, thermal), and each step is validated before the next. |
+| codebase-design | Keeps solver, scenarios, rendering and I/O separate as 3D and GPU backends arrive. |
+| performance-optimization | Throughput (MLUPS) is the main constraint; kernel changes need measurement, not guesses. |
+| docs-writer | The README carries the method, the lattice-unit guidance and the validation tables, which must stay true. |
+
+Plugins to install: none.
+Missing setup: none (ffmpeg is installed for MP4 output and muxed audio).

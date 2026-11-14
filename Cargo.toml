@@ -1,0 +1,48 @@
+[package]
+name = "navier"
+version = "0.1.0"
+edition = "2021"
+description = "2D lattice-Boltzmann Navier-Stokes engine with LES, obstacles, dye and thermal transport, visualisation and validation"
+license = "MIT OR Apache-2.0"
+
+[lib]
+name = "navier"
+path = "src/lib.rs"
+
+[[bin]]
+name = "nsim"
+path = "src/main.rs"
+
+[features]
+default = ["studio"]
+# Interactive desktop app (egui). Disable with --no-default-features for headless builds.
+studio = ["gpu", "dep:eframe", "dep:egui_plot"]
+# GPU solver and renderer (wgpu: Metal, Vulkan, DX12 or OpenGL ES).
+gpu = ["dep:wgpu", "dep:bytemuck", "dep:pollster"]
+# Double-precision CPU solver, for convergence studies below the f32 round-off floor.
+# Headless only: build with --no-default-features --features f64.
+f64 = []
+
+[dependencies]
+rayon = "1.10"
+clap = { version = "4.5", features = ["derive"] }
+image = { version = "0.25", default-features = false, features = ["png"] }
+gif = "0.13"
+tiny-skia = "0.11"
+ab_glyph = "0.2"
+eframe = { version = "0.31", optional = true, default-features = false, features = ["wgpu", "default_fonts", "wayland", "x11"] }
+wgpu = { version = "24", optional = true, features = ["naga-ir"] }
+bytemuck = { version = "1.16", optional = true, features = ["derive"] }
+pollster = { version = "0.4", optional = true }
+egui_plot = { version = "0.32", optional = true }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+
+[profile.dev.package."*"]
+opt-level = 3
+
+# Validation tests run thousands of solver steps; build them optimised.
+[profile.test]
+opt-level = 3
