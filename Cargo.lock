@@ -1493,7 +1493,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "navier"
+name = "navier-stokes"
 version = "0.1.0"
 dependencies = [
  "ab_glyph",
@@ -1503,6 +1503,7 @@ dependencies = [
  "egui_plot",
  "gif",
  "image",
+ "libc",
  "pollster",
  "rayon",
  "tiny-skia",

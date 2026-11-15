@@ -75,6 +75,10 @@ pub struct Sim {
     inlets: Edges,
 }
 
+/// Peak lattice speed above which `summary` warns. The lattice Boltzmann method recovers
+/// incompressible flow with errors of order Ma², and Ma = |u|·√3; at 0.15 that is Ma ≈ 0.26.
+pub const PEAK_SPEED_LIMIT: Real = 0.15;
+
 /// Extra relaxation time at the very edge of a sponge layer.
 pub const SPONGE_TAU: Real = 0.5;
 
@@ -358,10 +362,18 @@ impl Sim {
         )];
         let peak = self.lbm.max_speed() / self.u_ref;
         v.push(format!("max |u|    {:.4} ({:.2} U)", self.lbm.max_speed(), peak));
-        if peak > 3.0 && self.lbm.smagorinsky > 0.0 {
+        if self.lbm.max_speed() > PEAK_SPEED_LIMIT {
+            v.push(format!(
+                "warning    peak speed {:.3} is above {PEAK_SPEED_LIMIT} in lattice units (Mach {:.2}). \
+                 Compressibility errors are large here and the forces are not reliable. Lower --u, and \
+                 lower --re with it to keep the same relaxation time.",
+                self.lbm.max_speed(),
+                self.lbm.max_speed() as f64 * 3f64.sqrt()
+            ));
+        } else if peak > 3.0 {
             v.push(
-                "note       peak speed above 3 U: small vortex cores are under-resolved (a 2D LES artefact). \
-                 Large-scale flow is fine; for cleaner cores raise --ny or --les, or lower --re."
+                "note       peak speed above 3 U, as near sharp edges and in small vortex cores. \
+                 Check that the results do not change with a finer grid (--detail)."
                     .into(),
             );
         }

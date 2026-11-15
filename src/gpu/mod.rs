@@ -13,7 +13,7 @@ pub fn headless() -> Option<(wgpu::Device, wgpu::Queue)> {
         ..Default::default()
     }))?;
     pollster::block_on(adapter.request_device(
-        &wgpu::DeviceDescriptor { label: Some("navier"), required_features: wgpu::Features::empty(), required_limits: adapter.limits(), memory_hints: Default::default() },
+        &wgpu::DeviceDescriptor { label: Some("navier-stokes"), required_features: wgpu::Features::empty(), required_limits: adapter.limits(), memory_hints: Default::default() },
         None,
     ))
     .ok()

@@ -1,4 +1,4 @@
-//! `navier` — a 2D incompressible Navier–Stokes engine built on the lattice Boltzmann method.
+//! `navier-stokes` — a 2D incompressible Navier–Stokes engine built on the lattice Boltzmann method.
 //!
 //! The flow solver ([`lbm::Lbm`]) is a D2Q9 BGK lattice Boltzmann scheme with optional
 //! Smagorinsky large-eddy simulation, Guo body forcing and halfway bounce-back obstacles.
@@ -36,6 +36,7 @@ pub mod geometry;
 pub mod gpu;
 pub mod lattice;
 pub mod lbm;
+pub mod machine;
 pub mod mathtex;
 pub mod output;
 pub mod render;

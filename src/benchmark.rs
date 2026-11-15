@@ -69,8 +69,9 @@ impl Reference {
     }
 }
 
-/// Case 2D-1 (Re = 20, steady). High-precision values: the FEATFLOW benchmark results of the
-/// Turek group (C_d = 5.57953523384, C_l = 0.010618948146, Δp = 0.11752016697).
+/// Case 2D-1 (Re = 20, steady). High-precision values computed with high-order spectral methods
+/// by Nabh (1998) and listed on the FEATFLOW benchmark page as the reference
+/// (C_d = 5.57953523384, C_l = 0.010618948146, Δp = 0.11752016697).
 pub const REF_2D1_CD: Reference = Reference { low: 5.57, high: 5.59, exact: Some(5.579_535_233_84) };
 pub const REF_2D1_CL: Reference = Reference { low: 0.0104, high: 0.0110, exact: Some(0.010_618_948_146) };
 /// Δp in the benchmark's units (ρ = 1, Ū = 0.2 m/s). Compare Δp/(ρŪ²) = 2.938.

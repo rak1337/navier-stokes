@@ -76,6 +76,32 @@ pub fn orders(errors: &[f64]) -> Vec<Option<f64>> {
     v
 }
 
+/// Grid-converged estimate from three values on grids refined by 2× each time (coarse first),
+/// without any reference value.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Richardson {
+    /// Observed order p = log₂((f₁ − f₂)/(f₂ − f₃)).
+    pub order: f64,
+    /// Richardson extrapolation f₃ + (f₃ − f₂)/(2^p − 1).
+    pub estimate: f64,
+    /// Grid convergence index of the finest grid (Roache 1994), safety factor 1.25, as a
+    /// fraction of f₃.
+    pub gci: f64,
+}
+
+/// Richardson extrapolation of the last three values. None when the differences change sign
+/// (no asymptotic order can be read) or vanish.
+pub fn richardson(v: &[f64]) -> Option<Richardson> {
+    let [f1, f2, f3] = *v.get(v.len().checked_sub(3)?..)? else { return None };
+    let (d12, d23) = (f1 - f2, f2 - f3);
+    if d23 == 0.0 || d12 / d23 <= 0.0 {
+        return None;
+    }
+    let order = (d12 / d23).log2();
+    let k = 2f64.powf(order) - 1.0;
+    Some(Richardson { order, estimate: f3 - d23 / k, gci: 1.25 * (d23 / k).abs() / f3.abs() })
+}
+
 /// Taylor–Green convergence: grids `ns` (each twice the last), τ fixed, u0 = u_ref · n_ref / n.
 pub fn taylor_green(ns: &[usize], tau: f64, u_ref: f64) -> Vec<TgPoint> {
     let n_ref = ns[0] as f64;
@@ -215,8 +241,73 @@ pub fn write(dir: &Path, tg: &[TgPoint], cyl: &[Outcome]) -> std::io::Result<Str
             }
         }
         md.push('\n');
+
+        // Order, extrapolation and error bar from the grids alone, then compared with the reference.
+        let mut rt = String::new();
+        for w in [Walls::Staircase, Walls::Bouzidi] {
+            let rows: Vec<&Outcome> = cyl.iter().filter(|o| o.case.walls == w).collect();
+            let doubling = rows.windows(2).all(|p| p[1].case.d == 2 * p[0].case.d);
+            if rows.len() < 3 || !doubling {
+                continue;
+            }
+            let quantities = [
+                ("C_d", rows.iter().map(|o| o.cd).collect::<Vec<_>>(), REF_2D1_CD.target()),
+                ("C_l", rows.iter().map(|o| o.cl).collect(), REF_2D1_CL.target()),
+                ("Δp", rows.iter().map(|o| o.dp).collect(), REF_2D1_DP.target()),
+            ];
+            for (name, v, r) in quantities {
+                let _ = match richardson(&v) {
+                    Some(e) => writeln!(
+                        rt,
+                        "| {} | {} | {:.2} | {:.6} | {:+.2}% | {:.2}% |",
+                        w.name(),
+                        name,
+                        e.order,
+                        e.estimate,
+                        100.0 * (e.estimate / r - 1.0),
+                        100.0 * e.gci
+                    ),
+                    None => writeln!(rt, "| {} | {} | – | – | – | – |", w.name(), name),
+                };
+            }
+        }
+        if !rt.is_empty() {
+            let _ = writeln!(
+                md,
+                "Richardson extrapolation from the three finest grids, without the reference: observed order p, grid-converged estimate, its deviation from the reference, and the grid convergence index (Roache 1994, safety factor 1.25) of the finest grid. A dash means the differences change sign.\n"
+            );
+            let _ = writeln!(md, "| walls | quantity | p | estimate | vs reference | GCI |\n| --- | --- | ---: | ---: | ---: | ---: |");
+            md.push_str(&rt);
+            md.push('\n');
+        }
+        if std::mem::size_of::<Real>() == 4 {
+            let _ = writeln!(
+                md,
+                "32-bit floats: the lift is 0.2% of the drag and carries round-off noise of about 1% at D = 20 and 3% at D = 40, and the drag's change per convective time cannot fall below about 10⁻⁵, so the 10⁻⁷ stopping test is met only by chance or the run reaches its cap. Drag and Δp are still good to 10⁻⁵. Use the 64-bit build (`--no-default-features --features f64`) for C_l and for clean stopping.\n"
+            );
+        }
         std::fs::write(dir.join("cylinder_2d1.csv"), csv)?;
     }
     std::fs::write(dir.join("report.md"), &md)?;
     Ok(md)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn richardson_recovers_a_second_order_sequence() {
+        // f(h) = 1 + 3 h² at h = 1, ½, ¼.
+        let e = richardson(&[4.0, 1.75, 1.1875]).unwrap();
+        assert!((e.order - 2.0).abs() < 1e-12);
+        assert!((e.estimate - 1.0).abs() < 1e-12);
+        assert!((e.gci - 1.25 * 0.1875 / 1.1875).abs() < 1e-12);
+    }
+
+    #[test]
+    fn richardson_rejects_oscillating_values() {
+        assert!(richardson(&[1.0, 2.0, 1.5]).is_none());
+        assert!(richardson(&[1.0, 2.0]).is_none());
+    }
 }

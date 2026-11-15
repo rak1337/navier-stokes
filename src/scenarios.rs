@@ -76,7 +76,7 @@ pub fn knobs(name: &str) -> &'static [Knob] {
         knob("aoa", "α (deg)", 8.0, -10.0, 25.0, false, "Angle of attack. Lift grows roughly as 2πα (radians) until the flow separates from the upper surface and the wing stalls, near 12–16°."),
         knob("size", "chord/H", 0.42, 0.15, 0.7, false, "Chord over the domain height. A longer chord resolves the boundary layer with more cells but the walls get closer."),
     ];
-    const CAR: &[Knob] = &[knob("size", "length/width", 0.8, 0.3, 0.85, false, "Car length over the domain width. Smaller cars leave more room for the wake; bigger ones have more cells across each wing and wheel.")];
+    const CAR: &[Knob] = &[knob("size", "length/width", 0.2, 0.08, 0.85, false, "Car length over the channel width. The car is about half as wide as it is long, so the blockage is 0.49 times this. Larger values squeeze the flow between the car and the side walls and raise the drag.")];
     const CITY: &[Knob] = &[
         knob("size", "building/H", 0.1, 0.04, 0.2, false, "Building size over the domain height. Re is measured on this length."),
         knob("density", "density", 0.88, 0.2, 1.0, false, "Share of plots that hold a building. Dense blocks channel the wind into fast streets; sparse ones let it through."),
@@ -195,34 +195,53 @@ fn init_uniform(l: &mut Lbm, u: f64, dir: [f64; 2]) {
 }
 
 pub fn racecar(p: &Params) -> Sim {
-    // The picture shows the top `nx` rows (a square); the grid runs on below so the wake
-    // leaves through the outlet out of sight.
+    // The car is 0.49 car lengths wide, so `size` (car length over channel width) sets the
+    // blockage: 0.49·size. The car length is fixed by the resolution (205 cells at detail 1),
+    // and the channel is as wide as `size` asks. The nose sits 1.5 car lengths below the inlet
+    // and the outlet 4 car lengths behind the tail, both clear of the sponges.
+    let size = p.size.unwrap_or(0.2).clamp(0.08, 0.85);
     let (nx, ny) = match (p.nx, p.ny) {
         (Some(x), Some(y)) => (x, y),
-        (Some(x), None) => (x, x * 3 / 2),
-        (None, Some(y)) => (y * 2 / 3, y),
-        (None, None) => (sz(p, 512), sz(p, 512) * 3 / 2),
+        (Some(x), None) => (x, (6.5 * size * x as f64).round() as usize),
+        (None, y) => {
+            let x = (0.4 * sz(p, 512) as f64 / size).round() as usize;
+            (x, y.unwrap_or((6.5 * size * x as f64).round() as usize))
+        }
     };
-    let u = p.u.unwrap_or(0.05);
-    let len = p.size.unwrap_or(0.8).clamp(0.3, 0.85) * nx as f64;
-    let re = p.re.unwrap_or(3800.0);
+    // The sharp front-wing tips accelerate the flow to 5-8 U, so U is set well below the
+    // usual 0.05 to keep the peak lattice speed near 0.1-0.15. At U = 0.05 the peaks reach
+    // 0.3-0.4 (Mach 0.5-0.7) and the run blows up. Re is lowered with U so that the
+    // relaxation time stays near 0.5 + 3·0.02·205/1500 = 0.508.
+    let u = p.u.unwrap_or(0.02);
+    let len = size * nx as f64;
+    let re = p.re.unwrap_or(1500.0);
     let mut l = Lbm::new(nx, ny, r(u * len / re), Edges::channel_down(r(u)));
     l.smagorinsky = r(p.les.unwrap_or(0.17));
-    let nose = [nx as f64 / 2.0 + 0.3, 0.5 * (nx as f64 - len).min(0.15 * nx as f64)];
+    // The pressure rise ahead of the car reaches back to the inlet. With the inlet density
+    // fixed at 1 a strongly blocked channel then receives too little flux (0.88 of it at 40%
+    // blockage); let the density float with the interior instead.
+    l.inlet_local_density = true;
+    let nose = [nx as f64 / 2.0 + 0.3, (1.5 * len).min(0.25 * (ny as f64 - len)).max(2.0)];
     init_uniform(&mut l, u, [0.0, 1.0]);
     let mut s = Sim::new("racecar", l, r(u), r(len));
     s.set_parts(race_car(nose, len));
     s.flow_dir = [0.0, 1.0];
-    s.view = Some((0, nx.min(ny)));
+    // A square picture from just above the nose down the wake.
+    let top = (nose[1] - 0.4 * len).max(0.0) as usize;
+    s.view = Some((top, (top + nx).min(ny)));
     s.dye = Some(streaks_top(nx, ny, (nx / 48).max(2)));
     let (cx, tail) = (nose[0], nose[1] + len);
     s.probe = Some(((cx + 0.12 * len) as usize, ((tail + 0.15 * len) as usize).min(ny - 1)));
     s.wake = Some(clamp_rect([cx - 0.3 * len, tail, cx + 0.3 * len, tail + 0.4 * len], nx, ny));
     s.default_mode = Mode::Art;
-    s.default_warmup = 12_000;
-    s.default_steps = 30_000;
-    s.default_every = 50;
+    // Three flow-throughs of the car (L/U steps each) to settle, then six to measure: the
+    // force means are taken over the second half.
+    let through = len / u;
+    s.default_warmup = ((3.0 * through / 1000.0).round() as u64 * 1000).max(1000);
+    s.default_steps = ((6.0 * through / 1000.0).round() as u64 * 1000).max(1000);
+    s.default_every = (s.default_steps / 480).max(1);
     s.notes.push("geometry   2D slice of an open-wheel car seen from above; wind blows down the screen".into());
+    s.notes.push(format!("geometry   L = {len:.0} cells, blockage (car width / channel) = {:.3}", 0.493 * size));
     s
 }
 

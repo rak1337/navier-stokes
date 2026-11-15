@@ -1,6 +1,6 @@
 # AGENTS.md
 
-A 2D lattice Boltzmann Navier–Stokes engine (Rust library `navier`, CLI `nsim`). See README.md for
+A 2D lattice Boltzmann Navier–Stokes engine (Rust library `navier-stokes`, CLI `nsim`). See README.md for
 the method, the scenarios and the validation results.
 
 ## Working rules

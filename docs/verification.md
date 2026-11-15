@@ -121,8 +121,9 @@ no-slip, and the outlet holds the pressure. The Reynolds number is Re = ŪD/ν.
 The lattice setup is in `src/benchmark.rs`. The cylinder walls use either the cell staircase
 ("staircase") or interpolated bounce-back ("Bouzidi"). Forces come from momentum exchange.
 
-**Reference values.** For 2D-1, the high-accuracy values computed by the benchmark's authors'
-group with higher-order finite elements (Nabh 1998), which lie inside the 1996 bands:
+**Reference values.** For 2D-1, the high-accuracy values computed with high-order spectral
+methods by Nabh (1998) and listed as the reference on the benchmark's FEATFLOW page (rounded here
+to the digits used); they lie inside the 1996 bands:
 C_d = 5.57954 (band 5.57–5.59), C_l = 0.010619 (0.0104–0.0110), Δp = 0.11752 (0.1172–0.1176). For 2D-2, the centre of the bands given by
 Schäfer & Turek: C_d,max = 3.22–3.24, C_l,max = 0.99–1.01, St = 0.295–0.305.
 
@@ -146,59 +147,85 @@ for anyone writing a lattice Boltzmann code.
 
 ### 4.2 Re = 20 (2D-1), grid convergence
 
-Diffusive scaling, τ = 0.59 (Ū = 0.06·10/D), converged until the relative change in drag over
-one convective time is below 10⁻⁷.
+Diffusive scaling, τ = 0.59 (Ū = 0.06·10/D), **64-bit floats**, run until the relative change in
+drag over one convective time is below 10⁻⁷. Every run reached that well before the cap of 400
+convective times. Why this study needs 64-bit floats is explained below the tables.
 
 | walls | D | grid | Ū | C_d | error | C_l | error | Δp | error |
 | --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| staircase | 10 | 220×41 | 0.060 | 5.9795 | +7.17% | 0.01807 | +70% | 0.12290 | +4.58% |
-| staircase | 20 | 440×82 | 0.030 | 5.7119 | +2.37% | 0.01322 | +25% | 0.11753 | +0.01% |
-| staircase | 40 | 880×164 | 0.015 | 5.6390 | +1.07% | 0.01282 | +21% | 0.11718 | −0.29% |
-| Bouzidi | 10 | 220×41 | 0.060 | 5.8328 | +4.54% | 0.01422 | +34% | 0.12277 | +4.46% |
-| Bouzidi | 20 | 440×82 | 0.030 | 5.6285 | +0.88% | 0.01179 | +11% | 0.11850 | +0.83% |
-| Bouzidi | 40 | 880×164 | 0.015 | 5.5854 | +0.10% | 0.01151 | +8.4% | 0.11757 | +0.04% |
+| staircase | 10 | 220×41 | 0.060 | 5.9795 | +7.17% | 0.01810 | +70% | 0.12290 | +4.58% |
+| staircase | 20 | 440×82 | 0.030 | 5.7117 | +2.37% | 0.01326 | +25% | 0.11752 | 0.00% |
+| staircase | 40 | 880×164 | 0.015 | 5.6397 | +1.08% | 0.01215 | +14% | 0.11718 | −0.29% |
+| Bouzidi | 10 | 220×41 | 0.060 | 5.8325 | +4.53% | 0.01425 | +34% | 0.12276 | +4.46% |
+| Bouzidi | 20 | 440×82 | 0.030 | 5.6284 | +0.88% | 0.01196 | +12.6% | 0.11849 | +0.82% |
+| Bouzidi | 40 | 880×164 | 0.015 | 5.5850 | +0.10% | 0.01125 | +5.9% | 0.11756 | +0.04% |
 
 Errors are against the reference values above. The next table uses only the three grids, not the
 reference: the observed order p from the ratio of successive differences, the Richardson estimate
 of the grid-converged value, and the grid convergence index (GCI, Roache 1994) of the finest grid
-with safety factor 1.25.
+with safety factor 1.25. `nsim study` writes this table into its report.
 
 | walls | quantity | p | Richardson estimate | vs reference | GCI (D = 40) |
 | --- | --- | ---: | ---: | ---: | ---: |
-| Bouzidi | C_d | 2.24 | 5.5738 | −0.10% | 0.26% |
-| Bouzidi | Δp | 2.21 | 0.11732 | −0.17% | 0.27% |
-| Bouzidi | C_l | 3.16 | 0.01148 | +8.1% | 0.37% |
-| staircase | C_d | 1.88 | 5.6118 | +0.58% | 0.60% |
+| Bouzidi | C_d | 2.24 | 5.5734 | −0.11% | 0.26% |
+| Bouzidi | Δp | 2.20 | 0.11730 | −0.18% | 0.27% |
+| Bouzidi | C_l | 1.68 | 0.01093 | +2.9% | 3.6% |
+| staircase | C_d | 1.89 | 5.6132 | +0.60% | 0.59% |
+| staircase | C_l | 2.12 | 0.01182 | +11.4% | 3.4% |
 
 **Reading.**
 
 * With interpolated walls, drag and pressure drop converge at second order (p ≈ 2.2), and the
   reference lies within about one GCI of the finest grid. This is the main result: the solver
   converges to the right answer at the rate its theory predicts.
-* With staircase walls, the drag converges more slowly and towards a value 0.6% too high: the
-  staircase changes the body's shape, and refining does not fully remove that. The staircase Δp
-  is close to the reference at D = 20 and 40 only because two errors happen to cancel; its
-  differences change sign between grids, so no order can be read from it.
-* **Lift does not converge to the reference.** With Bouzidi walls it settles fast, but to
-  0.0115, 8% above the reference 0.01062. The lift here is tiny (0.2% of the drag) and comes
-  from the cylinder sitting 0.05 D off the channel centre, so it is very sensitive to any
-  asymmetry in the setup: the exact vertical position of the walls and the cylinder relative to
-  the cells, the inlet profile near the walls, and the τ-dependent wall slip (at τ = 0.65 the
-  D = 40 lift is 0.01122, so it falls with τ). This is the main open item for 2D-1, and a claim
-  about lift should wait until it is explained.
-* The Bouzidi runs and the D = 10 staircase run are steady to a relative change in C_d below
-  10⁻⁷ per convective time. The staircase runs at D = 20 and 40 reached the cap of 400
-  convective times with C_d still changing by 2·10⁻⁵ and 3·10⁻⁴: the staircase surface makes
-  the momentum-exchange force flicker slightly. Those changes are far smaller than the errors
-  in the table.
+* The Bouzidi lift converges more slowly (p ≈ 1.7) and from above. Its grid-converged estimate
+  is 2.9% above the reference, inside the GCI of 3.6%, so the lift agrees with the reference
+  within the uncertainty these three grids can give. The lift is the hardest quantity here: it
+  is 0.2% of the drag and comes only from the cylinder sitting 0.05 D below the channel centre.
+  A D = 80 grid would narrow the error bar; in 64-bit floats it takes about two hours.
+* With staircase walls, the drag converges towards a value 0.6% too high and the lift towards one
+  11% too high, outside its GCI: the staircase changes the body's shape, and refining does not
+  fully remove that. The staircase Δp errors change sign between grids (+4.58%, 0.00%, −0.29%),
+  so no order can be read from them; the formal p ≈ 4 that `nsim study` prints for it is
+  meaningless.
 
 ```bash
-nsim study cylinder --d 10,20,40 --walls both -o out/study-cyl
+cargo run --release --no-default-features --features f64 -- \
+  study cylinder --d 10,20,40 --walls both -o out/study-cyl64
 ```
+
+#### Why this study runs in 64-bit floats
+
+An earlier 32-bit version of this table had a Bouzidi lift of 0.01179 at D = 20 and 0.01151 at
+D = 40, an observed order of 3.16 and a grid-converged lift 8% above the reference, outside the
+published band. Four checks found the cause:
+
+1. **Symmetry.** With the cylinder moved to the channel centre (D = 20), the lift is
+   +0.00002 ± 0.00005 over 300 convective times, zero within the noise. The setup and the force
+   evaluation add no lift of their own.
+2. **The force evaluation.** Momentum exchange counts, on every wall link, the population that
+   leaves for the solid and the one that comes back, including Bouzidi's interpolated one. A
+   control-volume momentum balance around the cylinder would therefore agree with it to round-off,
+   so it is not an independent check, and the symmetric case above is the one that matters.
+3. **The outlet sponge.** Removing it changes the D = 20 lift by less than the noise.
+4. **Arithmetic.** In 32-bit floats the D = 20 lift never settles: it wanders by about ±10⁻⁴ (1%)
+   around 0.0120 for as long as the run lasts, and the drag by about 10⁻⁵ of its value. In 64-bit
+   floats the same run converges to 10⁻¹¹, to C_l = 0.011961, which is the mean of the 32-bit
+   wander. At D = 40 the wander is about 3%. The 32-bit table values were single samples of that
+   noise, and the order of 3.16 came from it.
+
+The cause is round-off. The populations are stored as values close to their weights w_i, with a
+32-bit relative precision of 6·10⁻⁸, while the dynamic pressure ½Ū² is only 10⁻⁴ of the density
+at D = 40, and the lift is another factor 500 below the drag. The drag and Δp are not affected
+(the 32-bit and 64-bit values agree to 10⁻⁵). One more effect follows: in 32-bit floats the drag's
+change per convective time does not fall below about 10⁻⁵, so the 10⁻⁷ stopping test is met only
+by chance or the run reaches its cap. That, not the staircase surface, is why the 32-bit staircase
+runs at D = 20 and 40 used to end at the cap. Storing f_i − w_i instead of f_i keeps those digits
+in 32-bit floats (Lehmann et al. 2022) and is on the roadmap.
 
 ### 4.3 The effect of τ at a fixed grid
 
-At D = 20 with Bouzidi walls, changing the lattice velocity changes τ (Re is fixed), and the
+At D = 20 with Bouzidi walls (default 32-bit build), changing the lattice velocity changes τ (Re is fixed), and the
 drag error follows τ, not the Mach number:
 
 | Ū | τ | C_d | error |
@@ -244,7 +271,7 @@ the maximum at discrete steps, and the outlet's effect on the wake. This is an o
 worth a D = 80 run before any claim on C_l,max is published.
 
 ```bash
-nsim study cylinder-2d2 --d 20,40 --walls both --u 0.06
+nsim study cylinder-2d2 --d 20,40 --walls both --u 0.06 -o out/study-2d2
 ```
 
 ## 5. Lid-driven cavity
@@ -276,7 +303,10 @@ nsim run cylinder --steps 20000 --warmup 0 --every 20000 -o out/bench
 
 ## 8. Open items
 
-* Steady lift in 2D-1 converges to a value 8% above the reference (§4.2).
+* Steady lift in 2D-1 converges at order 1.7 only. The reference lies inside its GCI of 3.6%, but
+  a D = 80 grid would narrow that bar (§4.2).
+* In 32-bit floats the steady lift and the drag residual sit on a round-off floor (§4.2). Storing
+  f_i − w_i would lower it.
 * Peak lift in 2D-2 (§4.4) does not yet converge monotonically.
 * The drag error at fixed grid depends on τ (§4.3); a TRT collision would remove that.
 * The GPU solver has staircase walls only, so the studio does not reproduce §4's Bouzidi
@@ -285,11 +315,21 @@ nsim run cylinder --steps 20000 --warmup 0 --every 20000 -o out/bench
 ## References
 
 * Ghia, U., Ghia, K. N. & Shin, C. T. (1982). *J. Comput. Phys.* 48, 387–411.
-* Nabh, G. (1998). *On high order methods for the stationary incompressible Navier–Stokes
-  equations.* PhD thesis, University of Heidelberg.
+* FEATFLOW group, TU Dortmund. DFG flow around cylinder benchmark 2D-1, laminar case (Re = 20).
+  https://wwwold.mathematik.tu-dortmund.de/~featflow/en/benchmarks/cfdbenchmarking/flow/dfg_benchmark1_re20.html
+  (reference values C_d = 5.57953523384, C_l = 0.010618948146, Δp = 0.11752016697).
+* Nabh (1998). *On high order methods for the stationary incompressible Navier–Stokes
+  equations.* Preprint 42/98, IWR, University of Heidelberg.
+* Lehmann, M., Krause, M. J., Amati, G., Sega, M., Harting, J. & Gekle, S. (2022). Accuracy and
+  performance of the lattice Boltzmann method with 64-bit, 32-bit, and customized 16-bit number
+  formats. *Physical Review E* 106, 015308.
+* Roache, P. J. (1994). Perspective: a method for uniform reporting of grid refinement studies.
+  *Journal of Fluids Engineering* 116, 405–413.
 * Roache, P. J. (1998). *Verification and Validation in Computational Science and Engineering.*
   Hermosa.
-* Schäfer, M. & Turek, S. (1996). Benchmark computations of laminar flow around a cylinder. In
-  *Flow Simulation with High-Performance Computers II*, NNFM 48, 547–566. Vieweg.
+* Schäfer, M. & Turek, S., with F. Durst, E. Krause & R. Rannacher (1996). Benchmark
+  computations of laminar flow around a cylinder. In E. H. Hirschel (ed.), *Flow Simulation with
+  High-Performance Computers II*, Notes on Numerical Fluid Mechanics 48, 547–566. Vieweg.
+  https://doi.org/10.1007/978-3-322-89849-4_39
 
 Full references for the method are in [theory.md](theory.md#references).

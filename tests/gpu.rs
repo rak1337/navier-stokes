@@ -1,11 +1,11 @@
 //! The GPU solver against the CPU solver, step for step. Skipped when there is no GPU adapter.
 #![cfg(feature = "gpu")]
 
-use navier::gpu::flow::{Flow, Kernels, Readout};
-use navier::scenarios::{build, Params};
+use navier_stokes::gpu::flow::{Flow, Kernels, Readout};
+use navier_stokes::scenarios::{build, Params};
 
 fn compare(name: &str, nx: usize, ny: usize, steps: usize, frame: usize) {
-    let Some((device, queue)) = navier::gpu::headless() else {
+    let Some((device, queue)) = navier_stokes::gpu::headless() else {
         eprintln!("no GPU adapter: skipping {name}");
         return;
     };
@@ -89,8 +89,8 @@ fn gpu_racecar_les() {
 #[test]
 #[ignore]
 fn preview() {
-    use navier::gpu::paint::{Look, Painter};
-    let Some((device, queue)) = navier::gpu::headless() else { return };
+    use navier_stokes::gpu::paint::{Look, Painter};
+    let Some((device, queue)) = navier_stokes::gpu::headless() else { return };
     std::fs::create_dir_all("out").unwrap();
     let k = Kernels::new(&device);
     let list = std::env::var("PREVIEW").unwrap_or("cylinder,racecar,kelvin-helmholtz,rayleigh-benard,cavity".into());
@@ -116,7 +116,7 @@ fn preview() {
         println!("{name}: {} x {}, {:.0} MLUPS", flow.nx, flow.ny, (flow.nx * flow.ny * steps) as f64 / secs / 1e6);
         flow.request_fields();
         for r in flow.finish() {
-            if let navier::gpu::flow::Readout::Fields { mac, .. } = r {
+            if let navier_stokes::gpu::flow::Readout::Fields { mac, .. } = r {
                 painter.observe(&flow, &mac);
             }
         }

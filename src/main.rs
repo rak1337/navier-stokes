@@ -1,8 +1,8 @@
 use clap::{Args, Parser, Subcommand};
-use navier::output::{self, GifOut, VideoOut};
-use navier::render::{Mode, Renderer};
-use navier::scenarios::{self, Params};
-use navier::{audio, validation};
+use navier_stokes::output::{self, GifOut, VideoOut};
+use navier_stokes::render::{Mode, Renderer};
+use navier_stokes::scenarios::{self, Params};
+use navier_stokes::{audio, validation};
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::Instant;
@@ -185,7 +185,7 @@ fn validate(full: bool) -> Result<(), String> {
     for c in &checks {
         ok &= c.pass;
         println!(
-            "{:<26} {:<20} {:>10.2e} {:>8.0e}  {}  ({})",
+            "{:<26} {:<20} {:>10.2e} {:>8e}  {}  ({})",
             c.name,
             c.metric,
             c.value,
@@ -203,8 +203,8 @@ fn validate(full: bool) -> Result<(), String> {
 }
 
 fn study(a: StudyArgs) -> Result<(), String> {
-    use navier::benchmark::{self, Case, Walls};
-    use navier::study;
+    use navier_stokes::benchmark::{self, Case, Walls};
+    use navier_stokes::study;
     let walls = match a.walls.as_str() {
         "staircase" => vec![Walls::Staircase],
         "bouzidi" => vec![Walls::Bouzidi],
@@ -263,7 +263,7 @@ fn study(a: StudyArgs) -> Result<(), String> {
 
 #[cfg(feature = "studio")]
 fn studio(name: &str, p: &Params) -> Result<(), String> {
-    navier::studio::run(name, p.clone())
+    navier_stokes::studio::run(name, p.clone())
 }
 
 #[cfg(not(feature = "studio"))]
@@ -336,6 +336,7 @@ fn run(a: RunArgs) -> Result<(), String> {
         renderer.mode.name(),
         out.display()
     );
+    let t_run = Instant::now();
     let t0 = Instant::now();
     let mut frames = 0u64;
     let cells = (sim.lbm.nx * sim.lbm.ny) as f64;
@@ -357,8 +358,9 @@ fn run(a: RunArgs) -> Result<(), String> {
         sim.step();
         if step % 500 == 0 && !sim.lbm.is_healthy() {
             return Err(format!(
-                "unstable at step {step} (NaN or negative density). Try a lower --re, a higher --les (e.g. 0.18), \
-                 a lower --u, or a finer grid."
+                "unstable at step {step} (NaN or negative density). The usual cause is a local speed far \
+                 above U: try a lower --u (with a lower --re to keep the relaxation time), a finer grid \
+                 (--detail), or a higher --les."
             ));
         }
         if step % every == 0 {
@@ -423,7 +425,12 @@ fn run(a: RunArgs) -> Result<(), String> {
         }
     }
 
-    for line in sim.summary() {
+    let mut report = sim.describe();
+    report.extend(sim.summary());
+    report.extend(navier_stokes::machine::cost_lines(t_run.elapsed(), cells * (warmup + steps) as f64, rayon::current_num_threads()));
+    std::fs::write(out.join("run.txt"), report.join("\n") + "\n").map_err(|e| e.to_string())?;
+    written.push("run.txt".into());
+    for line in &report[sim.describe().len()..] {
         println!("{line}");
     }
     println!("wrote      {} in {}", written.join(", "), out.display());

@@ -58,7 +58,7 @@ pub fn run(name: &str, p: Params) -> Result<(), String> {
                 power_preference: wgpu::PowerPreference::HighPerformance,
                 // The solver wants the adapter's full limits (large storage buffers).
                 device_descriptor: Arc::new(|a: &wgpu::Adapter| wgpu::DeviceDescriptor {
-                    label: Some("navier"),
+                    label: Some("navier-stokes"),
                     required_features: wgpu::Features::empty(),
                     required_limits: a.limits(),
                     memory_hints: Default::default(),

@@ -1,6 +1,6 @@
 //! Solver accuracy against exact and benchmark solutions. Run with `cargo test --release`.
 
-use navier::validation;
+use navier_stokes::validation;
 
 fn assert_pass(c: validation::Check) {
     assert!(c.pass, "{}: {} = {:.3e} exceeds {:.1e} ({})", c.name, c.metric, c.value, c.tolerance, c.detail);
@@ -26,8 +26,8 @@ fn cavity_matches_ghia_re100() {
 /// of the force, which shows up here as a 40% error at τ = 0.55 and none at τ = 1.
 #[test]
 fn forced_channel_is_independent_of_tau() {
-    use navier::lbm::{Boundary, Edges, Lbm};
-    use navier::Real;
+    use navier_stokes::lbm::{Boundary, Edges, Lbm};
+    use navier_stokes::Real;
     let ny = 20usize;
     for reg in [true, false] {
         for tau in [0.55f64, 0.65, 0.8, 1.0] {

@@ -1,7 +1,7 @@
 //! The model settings the studio offers (`scenarios::knobs`) must describe the builders: setting
 //! every knob to its stated default gives the same flow as leaving it unset.
 
-use navier::scenarios::{self, Params};
+use navier_stokes::scenarios::{self, Params};
 
 #[test]
 fn knob_defaults_match_builders() {

@@ -22,6 +22,8 @@ pub mod flag {
     pub const THERMAL: u32 = 16;
     pub const MACRO: u32 = 32;
     pub const FORCE: u32 = 64;
+    /// Inlets take the density of the boundary cell instead of 1 (`Lbm::inlet_local_density`).
+    pub const LOCAL_RHO: u32 = 128;
 }
 
 /// Bits of the per-cell flag word.
@@ -95,7 +97,14 @@ fn edge(i: u32, opp: u32, x: i32, y: i32, sx: i32, sy: i32, idx: u32) -> f32 {
     let own = fin[opp * n + idx];
     if (b <= 1u) { return own; }
     if (b == 2u) { return own + 6.0 * W[i] * (CX[i] * bu.x + CY[i] * bu.y); }
-    if (b == 3u) { return feq_d(i, 1.0, bu.x, bu.y); }
+    if (b == 3u) {
+        var rho = 1.0;
+        if ((p.flags & 128u) != 0u) {
+            rho = 0.0;
+            for (var k = 0u; k < 9u; k++) { rho += fin[k * n + idx]; }
+        }
+        return feq_d(i, rho, bu.x, bu.y);
+    }
     if (b == 4u) {
         var s = u32(clamp(sy, 0, ny - 1) * nx + clamp(sx, 0, nx - 1));
         if (is_solid(s)) { s = idx; }

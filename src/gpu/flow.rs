@@ -216,6 +216,8 @@ pub struct Flow {
     /// Smagorinsky constant squared.
     pub cs2: Real,
     pub regularized: bool,
+    /// Inlets use the local density (`Lbm::inlet_local_density`).
+    pub local_rho: bool,
     /// Boundaries at full speed; the ramp scales inlets during the first `ramp` steps.
     pub edges: Edges,
     pub ramp: u64,
@@ -480,6 +482,7 @@ impl Flow {
             tau: l.tau,
             cs2: l.smagorinsky * l.smagorinsky,
             regularized: l.regularized,
+            local_rho: l.inlet_local_density,
             edges,
             ramp: sim.ramp,
             body_force: l.force,
@@ -568,6 +571,9 @@ impl Flow {
         }
         if self.regularized {
             f |= flag::REGULARIZED;
+        }
+        if self.local_rho {
+            f |= flag::LOCAL_RHO;
         }
         if self.sponge {
             f |= flag::SPONGE;
