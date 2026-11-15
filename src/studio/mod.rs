@@ -42,13 +42,21 @@ const PANEL: Color32 = Color32::from_rgb(20, 21, 25);
 const DIM: Color32 = Color32::from_rgb(138, 138, 143);
 const SERIF: &str = "serif";
 
+/// The window and dock icon: docs/logo/logo-256.png, drawn by docs/logo/make_logo.py.
+fn app_icon() -> egui::IconData {
+    let img = image::load_from_memory(include_bytes!("../../docs/logo/logo-256.png")).expect("bundled icon is a valid PNG").into_rgba8();
+    let (width, height) = img.dimensions();
+    egui::IconData { rgba: img.into_raw(), width, height }
+}
+
 pub fn run(name: &str, p: Params) -> Result<(), String> {
     let sim = scenarios::build(name, &p)?;
     let opts = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([1600.0, 1000.0])
             .with_min_inner_size([960.0, 620.0])
-            .with_title("nsim studio"),
+            .with_title("nsim studio")
+            .with_icon(Arc::new(app_icon())),
         renderer: eframe::Renderer::Wgpu,
         vsync: true,
         wgpu_options: egui_wgpu::WgpuConfiguration {

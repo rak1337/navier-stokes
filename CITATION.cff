@@ -1,0 +1,26 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: "navier-stokes: a verified two-dimensional lattice Boltzmann solver"
+type: software
+authors:
+  # TODO(author): replace with given-names and family-names (and orcid) as they should appear.
+  - alias: Rak1337
+version: 0.1.0
+date-released: 2026-11-15
+license:
+  - MIT
+  - Apache-2.0
+repository-code: "https://github.com/rak1337/navier-stokes"
+abstract: >-
+  A Rust library and command-line program (nsim) that solves the incompressible
+  Navier-Stokes equations in two dimensions with the lattice Boltzmann method
+  (D2Q9, regularized collision, Smagorinsky LES), on the CPU and on the GPU. It is
+  checked against exact solutions and the Schafer-Turek cylinder benchmark, with
+  grid-convergence studies, and includes an interactive studio for teaching.
+keywords:
+  - computational fluid dynamics
+  - lattice Boltzmann method
+  - Navier-Stokes equations
+  - large-eddy simulation
+  - verification
+  - Rust

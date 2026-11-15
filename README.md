@@ -1,4 +1,8 @@
-# navier-stokes
+<p align="center">
+  <img src="docs/logo/logo.svg" width="128" height="128" alt="navier-stokes logo: streamlines bending round a cylinder and through a vortex street">
+</p>
+
+<h1 align="center">navier-stokes</h1>
 
 **A 2D incompressible flow solver in Rust, checked against exact solutions and published
 benchmarks, with a GPU studio that shows the Navier–Stokes equations at work while the flow runs.**
@@ -370,7 +374,8 @@ flowchart LR
 | `src/gpu/` | wgpu solver (`flow.rs`, WGSL in `shaders.rs`) and renderer |
 | `src/studio/` | The studio app: engine, analysis worker, term measurement, guide, UI |
 | `tests/` | `validation.rs` (benchmarks), `gpu.rs` (GPU against CPU), `knobs.rs` (studio settings) |
-| `docs/` | Theory, verification, reading list, images |
+| `docs/` | Theory, verification, reading list, images, logo |
+| `.github/workflows/ci.yml` | CI: tests on macOS and Linux, fast validation |
 | `paper/` | JOSS paper draft |
 
 ## Contributing
@@ -388,7 +393,8 @@ cargo test --release
   lattice velocities at or below 0.1.
 - Generated output goes to `out/`, which is ignored by git.
 
-[AGENTS.md](AGENTS.md) lists these rules and the boundaries that were tried and rejected.
+[CONTRIBUTING.md](CONTRIBUTING.md) has the full guide, including what evidence a pull request
+needs. CI runs the tests on macOS and Linux and the fast validation on Linux.
 
 ## Troubleshooting
 
@@ -444,19 +450,23 @@ That is the 32-bit round-off floor. Build with `--no-default-features --features
 
 ## Citation
 
-A paper is in preparation in `paper/`. Until it is published, cite the repository:
+A paper is in preparation in `paper/`. Until it is published, cite the repository.
+[CITATION.cff](CITATION.cff) has the same entry, and GitHub shows it under "Cite this repository":
 
 ```bibtex
 @software{navier_stokes,
   title   = {navier-stokes: a verified two-dimensional lattice Boltzmann solver},
   author  = {TODO: author name},
   year    = {2026},
-  url     = {TODO: repository URL},
+  url     = {https://github.com/rak1337/navier-stokes},
   version = {0.1.0}
 }
 ```
 
 ## License
 
-Licensed under either of MIT or Apache-2.0, at your option, as declared in `Cargo.toml`.
-TODO: add `LICENSE-MIT` and `LICENSE-APACHE` files.
+Licensed under either of [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option.
+Unless you say otherwise, any contribution you submit is licensed the same way.
+
+The logo is drawn by [docs/logo/make_logo.py](docs/logo/make_logo.py): streamlines computed from
+a uniform flow past a cylinder plus four point vortices, under the same license.
