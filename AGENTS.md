@@ -1,21 +1,26 @@
 # AGENTS.md
 
 A 2D lattice Boltzmann Navier–Stokes engine (Rust library `navier-stokes`, CLI `nsim`). See README.md for
-the method, the scenarios and the validation results.
+the method, the scenarios and the validation results, and CONTRIBUTING.md for what a change must
+show. CHANGELOG.md records each release.
 
 ## Working rules
 
 - `cargo test --release` must pass, and `nsim validate --full` must pass after any change to
   `lbm.rs`, `lattice.rs`, the boundaries or `diagnostics.rs`. Do not loosen a tolerance to get a
   pass. Find the cause instead.
-- The kernel in `lbm.rs` sets the throughput. Measure MLUPS (it is printed during `nsim run`)
-  before and after a change to it.
+- The kernel in `lbm.rs` sets the throughput. Measure MLUPS before and after a change to it, on
+  the same machine. `nsim run` prints it and writes it, with the machine, to `run.txt`.
 - Lattice velocities stay at or below 0.1. New flow scenarios start from rest and use the inlet
   ramp and sponge (`Sim::with_inlets`).
 - Boundaries that were tried and rejected: a velocity bounce-back (Ladd) inlet, which traps an
   organ-pipe acoustic mode together with the pressure outlet, and a zero-gradient outflow, which
   gives a cylinder Strouhal number that is too low.
 - Generated output goes to `out/`, which is not source.
+- A number quoted in the README or `docs/verification.md` comes from a fresh run. Update it when
+  a change moves it.
+- Releases: bump `version` in `Cargo.toml`, `CITATION.cff` and the README citation, add a
+  CHANGELOG.md entry, then tag `vX.Y.Z` on main.
 
 ## Skills
 

@@ -1,0 +1,41 @@
+# Changelog
+
+All notable changes to this project. Versions follow [Semantic Versioning](https://semver.org).
+
+## 0.2.0 (2026-11-15)
+
+### Changed
+
+- **Renamed** the crate to `navier-stokes` (library `navier_stokes`). Code that used the old
+  crate name needs its `use` lines updated. The binary is still `nsim`.
+- **Race car scenario widened.** `--size` now sets the car length as a fraction of the channel
+  width, and the default is 10% blockage (was 39%). The defaults are now U 0.02 and Re 1500 (were
+  0.05 and 3800, which drove the wing tips to Mach 0.5–0.7 and made the run unstable). A blockage
+  study puts C_d at about 1.0 per car length, with a peak speed of 0.050 in lattice units
+  (Mach 0.087). The run length is now measured in car-length flow-throughs.
+
+### Added
+
+- `nsim run` writes `run.txt`: settings, results, the machine (processor, model, cores, memory,
+  OS), and the cost of the run (wall time, CPU time, average busy cores, peak memory, whole-run
+  MLUPS). The machine and cost lines are also printed.
+- The GPU solver supports the local inlet density used by the race car, so the studio matches
+  the CPU solver for that scenario.
+- A logo (`docs/logo/`), used in the README and as the studio window icon.
+- `LICENSE-MIT`, `LICENSE-APACHE`, `CONTRIBUTING.md`, `CITATION.cff` and this changelog.
+- GitHub Actions CI: headless tests and validation on Linux, a studio build check on Linux, and
+  the full test suite on macOS.
+- A JOSS paper draft in `paper/`.
+
+### Documentation
+
+- The README is rewritten: quick start, every way to run it, measured performance with the
+  hardware named, the race car blockage study, reproducibility, troubleshooting and citation.
+- `docs/verification.md` names the measuring machine and lists the race car forces as an open
+  item.
+
+## 0.1.0 (2026-11-14)
+
+First version: D2Q9 regularized lattice Boltzmann solver with Smagorinsky LES, Bouzidi curved
+walls, scalar transport, ten scenarios, the GPU studio, `nsim validate` against exact solutions
+and the Schäfer–Turek benchmark, and `nsim study` grid-convergence studies.
