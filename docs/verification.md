@@ -291,15 +291,19 @@ blockage raises it. This is a sanity check of the program's own scenario. The Sc
 ## 7. Throughput
 
 The kernel is limited by memory bandwidth: each cell update reads and writes nine populations.
-On the development laptop (Apple silicon, all cores, 32-bit floats) the `cylinder` scenario
-runs at about 108 MLUPS (million lattice updates per second) on the CPU, median of five
+On the development machine (Apple M4 Mac mini, 10 cores, 16 GB, 32-bit floats) the `cylinder`
+scenario runs at about 108 MLUPS (million lattice updates per second) on the CPU, median of five
 20 000-step runs. Before the changes in this round (curved walls, the profile inlet and the
 forcing fix) it ran at about 112 MLUPS, so they cost about 3–4%, which is close to the
-run-to-run spread of ±3%. The GPU solver runs several hundred MLUPS on the same machine.
+run-to-run spread of ±3%. The GPU solver runs 400–609 MLUPS on the same machine.
 
 ```bash
 nsim run cylinder --steps 20000 --warmup 0 --every 20000 -o out/bench
 ```
+
+Every `nsim run` writes the machine and the cost of the run (wall and CPU time, peak memory,
+whole-run MLUPS) to `run.txt`, so a timing from another machine can be set beside this one. The
+README's Performance section collects the measured figures.
 
 ## 8. Open items
 
@@ -309,6 +313,9 @@ nsim run cylinder --steps 20000 --warmup 0 --every 20000 -o out/bench
   f_i − w_i would lower it.
 * Peak lift in 2D-2 (§4.4) does not yet converge monotonically.
 * The drag error at fixed grid depends on τ (§4.3); a TRT collision would remove that.
+* The forces of the demonstration scenarios are not verified against a reference. For the race
+  car, the README gives a blockage study (C_d converges to about 1.0 per car length at 10%
+  blockage) and a single grid check that moved C_d by 14%, so its drag is indicative only.
 * The GPU solver has staircase walls only, so the studio does not reproduce §4's Bouzidi
   numbers. `tests/gpu.rs` checks it step for step against the CPU solver on staircase walls.
 

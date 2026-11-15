@@ -459,7 +459,7 @@ A paper is in preparation in `paper/`. Until it is published, cite the repositor
   author  = {TODO: author name},
   year    = {2026},
   url     = {https://github.com/rak1337/navier-stokes},
-  version = {0.1.0}
+  version = {0.2.0}
 }
 ```
 
