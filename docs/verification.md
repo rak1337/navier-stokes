@@ -267,8 +267,9 @@ below the band. The peak lift is the most sensitive quantity in this benchmark, 
 depends on the phase of vortex formation at the rear of the cylinder; the published groups
 spread over 0.99–1.01 on far finer grids. Possible causes are the τ = 0.536 used here (close to
 the stability edge, where the regularized collision adds numerical dissipation), the sampling of
-the maximum at discrete steps, and the outlet's effect on the wake. This is an open item and
-worth a D = 80 run before any claim on C_l,max is published.
+the maximum at discrete steps, and the outlet's effect on the wake. This is an open item. With
+TRT, a D = 80 run (§8.4) gives C_l,max = 0.985, still 1.5% below the band, though it barely
+moves from D = 40. Resolution and the wall rule are therefore not the cause.
 
 ```bash
 nsim study cylinder-2d2 --d 20,40 --walls both --u 0.06 -o out/study-2d2
@@ -305,22 +306,222 @@ Every `nsim run` writes the machine and the cost of the run (wall and CPU time, 
 whole-run MLUPS) to `run.txt`, so a timing from another machine can be set beside this one. The
 README's Performance section collects the measured figures.
 
-## 8. Open items
+## 8. Curved walls: a manufactured solution, and a stable CLI
+
+### 8.1 The manufactured annulus
+
+The channel and cylinder checks cannot separate the wall rule from the rest of the scheme.
+`nsim study mms` (`src/mms.rs`) does: it prescribes a steady, divergence-free field in an annulus
+r₁ = 0.17N ≤ r ≤ r₂ = 0.43N centred in an N × N box, with stream function
+ψ = A s²(1 − s)²(1 + ½ cos 2θ + 0.3 sin θ), s = (r − r₁)/(r₂ − r₁), and applies the body force
+F = (u·∇)u − ν∇²u that makes it exact. The double roots of ψ put u = 0 on both circles, which
+cut the lattice links at irregular distances on every grid. Re = u_max·(r₂ − r₁)/ν = 5, and the
+error is the relative L2 norm of u − u_exact over the fluid cells. A global mass correction runs
+every 8 steps, because interpolated bounce-back does not conserve mass exactly; changing the
+interval to 1 or 64 does not change the error. 64-bit floats, TRT with Λ = 3/16, τ = 0.8.
+
+| N | Staircase | Bouzidi | CLI (damped, §8.3) |
+| ---: | ---: | ---: | ---: |
+| 32 | 1.58e-1 | 7.00e-2 | 4.37e-2 |
+| 64 | 9.50e-2 | 1.09e-2 | 2.01e-2 |
+| 128 | 2.54e-2 | 1.60e-3 | 3.20e-3 |
+| 256 | 1.07e-2 | 3.94e-4 | 7.42e-4 |
+| 512 | | | 2.13e-4 |
+
+Staircase walls converge at about first order. Both interpolated rules converge at second
+order (CLI 1.95 over N = 128–512).
+
+The difference between them is τ. With TRT at fixed Λ the bulk solution depends on τ only
+through Λ, and CLI keeps that property at the wall, which Bouzidi's two-branch rule does not
+(Ginzburg, Verhaeghe & d'Humières 2008). At N = 128, sweeping τ from 0.51 to 2.0 (u_max from
+0.0005 to 0.075):
+
+| Wall rule | L2 error over τ = 0.52–2.0 |
+| --- | --- |
+| Bouzidi, TRT | 1.49e-3 to 7.25e-3 |
+| Bouzidi, regularized BGK | 2.24e-3 to 1.96e-2 |
+| CLI (damped), TRT | 3.14e-3 to 3.31e-3 |
+
+The CLI spread that remains grows with u_max (Ma² compressibility): over τ = 0.51–0.8, where
+u_max ≤ 0.015, the error is 3.212e-3 to 3.199e-3.
+
+### 8.2 Plain CLI never settles
+
+Plain CLI,
+
+f_i(x_f, t+1) = f*_ī(x_f, t) + κ [f*_ī(x_f + c_i, t) − f*_i(x_f, t)],  κ = (1 − 2q)/(1 + 2q),
+
+gives the same errors where it converges, but on this flow its residual stops falling and then
+rises for every τ ≥ 0.55 at N = 128, and it diverges at τ = 2. Two probes locate the cause.
+
+**At rest** (`nsim study stability`), a closed box of 12 × 12 fluid cells whose walls sit a
+distance q from the first cell centres is perturbed and power-iterated. Halfway bounce-back and
+plain CLI both leave one mode exactly neutral: a staggered momentum, j_x ∝ (−1)^(x+t) and
+j_y ∝ (−1)^(y+t). It is an invariant of the D2Q9 streaming (every population with c_x = ±1 moves
+one cell, so the sign alternates in x and in t) that collision and halfway bounce-back both
+preserve. Bouzidi damps it (−0.0065 to −0.0095 per step, except at q = ½). Plain CLI also has a
+growing mode at rest when a corner cell sees two cut links with q = 0.01 (+3.5e-5 per step at
+τ = 0.8, +7.5e-5 at τ = 0.55).
+
+**With flow**, a twin run of the annulus perturbed by 10⁻⁹ and rescaled each window
+(`NSIM_MMS_LYAP=1`) gives the largest Lyapunov exponent per step about the steady state
+(N = 64, τ = 0.8):
+
+| Wall rule | Exponent per step |
+| --- | ---: |
+| Periodic box, no walls (TRT and regularized BGK) | ±2e-11 |
+| Staircase annulus | 1e-11 |
+| Bouzidi | −4.2e-3 |
+| Plain CLI | +5.7e-6 |
+
+The growing CLI mode is the staggered momentum, spread over the whole annulus. Its exponent
+grows as u_max² and hardly depends on Λ:
+
+| Re | u_max | Exponent (plain CLI) |
+| ---: | ---: | ---: |
+| 0.5 | 0.0030 | 4.8e-8 |
+| 1 | 0.0059 | 2.0e-7 |
+| 2 | 0.0118 | 9.2e-7 |
+| 5 | 0.0296 | 7.5e-6 |
+| 10 | 0.059 | 2.9e-5 |
+
+(7.0e-6 to 7.9e-6 at Re = 5 for Λ from 1/12 to 1.) So the CLI correction couples the base flow
+into the one mode that nothing in the scheme damps. Bouzidi survives because it damps that
+mode, at the cost of a τ-dependent wall.
+
+### 8.3 The fix: a lagged halfway term
+
+Because the mode flips sign every step, any change that is zero at a steady state but acts on a
+period-2 signal can damp it without touching the steady solution. `--walls cli-damped`
+(`WallScheme::CliDamped`) takes a quarter of the halfway term from the previous step:
+
+f_i(x_f, t+1) = ¾ f*_ī(x_f, t) + ¼ f*_ī(x_f, t−1) + κ [f*_ī(x_f + c_i, t) − f*_i(x_f, t)].
+
+At a steady state the two halfway terms are equal, so the solution is exactly plain CLI's (the
+N = 128 errors agree to all printed digits) and keeps its τ-independence. It costs one stored
+value per wall link.
+
+| Probe | Plain CLI | Damped CLI |
+| --- | ---: | ---: |
+| Flow, Re = 5, exponent per step | +5.7e-6 | −2.7e-3 |
+| Flow, Re = 10, exponent per step | +2.4e-5 | −3.3e-3 |
+| Rest, worst over τ = 0.505–4, q = 0.01–0.99, two box layouts | +7.5e-5 | −4.3e-5 |
+| Steps to residual 1e-11, N = 128, τ = 0.8 | never (4M cap) | 20,480 |
+| Converges at τ = 2, N = 128 | diverges | 8,192 steps |
+
+Other variants were tried and rejected. Averaging the whole correction over two steps,
+½(Δ_t + Δ_{t−1}), makes the staggered mode exactly neutral but is unstable at rest for
+q ≤ 0.1 at τ = 0.52. Over-weighting the previous correction damps the staggered mode but blows
+up within 500 steps at τ ≤ 0.55. Applying memory to the symmetric or antisymmetric part of the
+correction alone is unstable. A halfway-term weight of ½ instead of ¼ is unstable at τ ≤ 0.51
+for q near 1.
+
+**Status of the claim.** Ginzburg & d'Humières (2003) and Ginzburg, Verhaeghe & d'Humières
+(2008) introduce CLI and analyse its exact parametrization. Their stability analysis could not
+be checked for this page: the sources were not reachable from here. Until they are read, the
+damped variant and the flow-driven staggered mode should be treated as observations of this
+code, not as new results.
+
+Reproduce (64-bit build):
+
+```bash
+cargo build --release --no-default-features --features f64 --target-dir target/f64
+target/f64/release/nsim study mms --n 32,64,128,256,512 --walls cli-damped --collision trt --tau 0.8 --re 5 -o out/mms
+target/f64/release/nsim study mms --n 128 --walls cli-damped --collision trt --tau 0.51,0.52,0.55,0.6,0.7,0.8,1,1.4,2 --re 5 -o out/mms
+target/f64/release/nsim study stability --walls cli-damped --collision trt --tau 0.52 --sides corner -o out/stab
+NSIM_MMS_LYAP=1 NSIM_MMS_TRACE=1 NSIM_MMS_MAX_STEPS=30000 target/f64/release/nsim study mms --n 64 --walls cli --collision trt --tau 0.8 --re 5 -o out/mms
+```
+
+`tests/validation.rs` checks the τ-independence in 32-bit floats, where round-off stops every
+wall rule's residual near 5e-6.
+
+### 8.4 Unsteady flow: the 2D-2 cylinder
+
+The lag in the halfway term is zero only at a steady state. In unsteady flow it adds
+¼ (f*_ī(t−1) − f*_ī(t)), a change of order ∂f/∂t. 2D-2 (§4.4) measures how much that matters
+and whether the staggered mode appears in a real open flow. All runs use TRT, 32-bit floats,
+the §4.4 schedule (60 convective times of warm-up, 30 measured), Re = 100.
+
+| D | Ū (τ) | walls | C_d,max | C_l,max | St | lift ripple, rms | lift ripple, max |
+| ---: | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 20 | 0.06 (0.536) | Bouzidi | 3.3687 | 1.0137 | 0.3002 | 1.8e-5 | 6.2e-5 |
+| 20 | 0.06 (0.536) | CLI | 3.3760 | 1.0211 | 0.3002 | 2.6e-5 | 9.2e-5 |
+| 20 | 0.06 (0.536) | damped CLI | 3.3758 | 1.0212 | 0.3002 | 1.5e-5 | 4.7e-5 |
+| 40 | 0.03 (0.536) | Bouzidi | 3.2469 | 0.9821 | 0.3008 | | |
+| 40 | 0.03 (0.536) | CLI | 3.2477 | 0.9827 | 0.3008 | | |
+| 40 | 0.03 (0.536) | damped CLI | 3.2477 | 0.9830 | 0.3008 | | |
+| 80 | 0.015 (0.536) | Bouzidi | 3.2332 | 0.9853 | 0.3009 | 9.2e-5 | 4.2e-4 |
+| 80 | 0.015 (0.536) | damped CLI | 3.2352 | 0.9855 | 0.3009 | 6.4e-5 | 2.9e-4 |
+| 20 | 0.03 (0.518) | Bouzidi | 3.3124 | 0.9736 | 0.2997 | | |
+| 20 | 0.03 (0.518) | CLI | 3.3166 | 0.9776 | 0.2997 | | |
+| 20 | 0.03 (0.518) | damped CLI | 3.3156 | 0.9773 | 0.2997 | | |
+| 20 | 0.015 (0.509) | Bouzidi | 3.3064 | 0.9687 | 0.2995 | | |
+| 20 | 0.015 (0.509) | CLI | 3.3091 | 0.9713 | 0.2995 | | |
+| 20 | 0.015 (0.509) | damped CLI | 3.3082 | 0.9704 | 0.2995 | | |
+| 20 | 0.0075 (0.5045) | Bouzidi | 3.3250 | 0.9855 | 0.2995 | 2.3e-3 | 8.9e-3 |
+| 20 | 0.0075 (0.5045) | CLI | 3.3341 | 1.0043 | 0.2995 | 1.8e-2 | 4.3e-2 |
+| 20 | 0.0075 (0.5045) | damped CLI | 3.3370 | 0.9934 | 0.2995 | 1.1e-3 | 4.7e-3 |
+
+The lift ripple is half the second difference of C_l between consecutive steps, over the
+measured window. It passes a period-2 signal in full and the shedding (hundreds to thousands
+of steps per period) hardly at all.
+
+* **The lag costs nothing measurable.** Down to τ = 0.509, damped CLI and plain CLI agree to
+  0.03% in C_d,max, 0.1% in C_l,max and to all digits in St.
+* **Plain CLI did not diverge** on 2D-2 at any τ tested, but at τ = 0.5045 it carries a
+  period-2 lift ripple of up to 0.043, 4% of the peak lift. Its rms grows from 1.66e-2 to
+  1.87e-2 between the two halves of the window (40,000 steps apart), about +3e-6 per step, the
+  same order as the +5.7e-6 measured on the annulus (§8.2). The ripple raises the sampled
+  C_l,max by 1.1% over damped CLI's.
+* **Damped CLI has the smallest ripple of the three rules** at both τ, below Bouzidi's, and its
+  rms stays flat (1.08e-3 and 1.06e-3 in the two halves).
+* **Against the reference**, at D = 80 C_d,max is inside the band (3.22–3.24) with both rules:
+  3.2332 (Bouzidi) and 3.2352 (damped CLI). St = 0.3009 is inside the band in every run. The
+  peak lift is not: TRT moves the D = 40 value from 0.970 (regularized BGK with Bouzidi, §4.4)
+  to 0.982–0.983, and D = 80 gives 0.9853–0.9855, 1.5% below the band (0.99–1.01). From D = 40
+  to 80 it moves by only +0.003, so the shortfall is not under-resolution, and the two wall
+  rules agree to 2e-4, so it is not the wall rule. Its cause is open (§9).
+* At D = 80 both rules' ripple is flat between the two halves of the window, and damped CLI's
+  is 30% below Bouzidi's.
+
+These runs fix Re, so τ and the Mach number change together: the spread in C_d,max across τ at
+D = 20 (3.31–3.38) is the same for every wall rule and is not a test of the wall's
+τ-independence. §8.1 tests that.
+
+Reproduce (32-bit build; `NSIM_2D2_RIPPLE=1` prints the ripple):
+
+```bash
+nsim study cylinder-2d2 --d 20,40 --walls cli-damped --collision trt --u 0.06 -o out/study-2d2
+NSIM_2D2_RIPPLE=1 nsim study cylinder-2d2 --d 20 --walls cli --collision trt --u 0.0075 -o out/study-2d2
+NSIM_2D2_RIPPLE=1 nsim study cylinder-2d2 --d 80 --walls cli-damped --collision trt --u 0.015 -o out/study-2d2  # about 30 min
+```
+
+## 9. Open items
 
 * Steady lift in 2D-1 converges at order 1.7 only. The reference lies inside its GCI of 3.6%, but
   a D = 80 grid would narrow that bar (§4.2).
 * In 32-bit floats the steady lift and the drag residual sit on a round-off floor (§4.2). Storing
   f_i − w_i would lower it.
-* Peak lift in 2D-2 (§4.4) does not yet converge monotonically.
+* Peak lift in 2D-2 settles at 0.985 with TRT (D = 40 to 80 moves it by +0.003, §8.4), 1.5%
+  below the reference band, with either wall rule. Untested causes: the pressure outlet and
+  sponge near the wake, compressibility at Ū = 0.015, τ = 0.536 itself, and how often the
+  maximum is sampled.
 * The drag error at fixed grid depends on τ (§4.3); a TRT collision would remove that.
 * The forces of the demonstration scenarios are not verified against a reference. For the race
   car, the README gives a blockage study (C_d converges to about 1.0 per car length at 10%
   blockage) and a single grid check that moved C_d by 14%, so its drag is indicative only.
+* The CLI stability analysis in Ginzburg et al. (2003, 2008) has not been read against §8.2–8.3.
+* Damped CLI is measured on 2D-2 at D = 20 to 80 (§8.4), but not on a moving body.
 * The GPU solver has staircase walls only, so the studio does not reproduce §4's Bouzidi
   numbers. `tests/gpu.rs` checks it step for step against the CPU solver on staircase walls.
 
 ## References
 
+* Ginzburg, I. & d'Humières, D. (2003). Multireflection boundary conditions for lattice
+  Boltzmann models. *Physical Review E* 68, 066614.
+* Ginzburg, I., Verhaeghe, F. & d'Humières, D. (2008). Two-relaxation-time lattice Boltzmann
+  scheme: about parametrization, velocity, pressure and mixed boundary conditions.
+  *Communications in Computational Physics* 3, 427–478.
 * Ghia, U., Ghia, K. N. & Shin, C. T. (1982). *J. Comput. Phys.* 48, 387–411.
 * FEATFLOW group, TU Dortmund. DFG flow around cylinder benchmark 2D-1, laminar case (Re = 20).
   https://wwwold.mathematik.tu-dortmund.de/~featflow/en/benchmarks/cfdbenchmarking/flow/dfg_benchmark1_re20.html

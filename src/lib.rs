@@ -37,6 +37,8 @@ pub mod gpu;
 pub mod lattice;
 pub mod lbm;
 pub mod machine;
+pub mod mms;
+pub mod stability;
 pub mod mathtex;
 pub mod output;
 pub mod render;

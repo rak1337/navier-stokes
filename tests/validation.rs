@@ -21,22 +21,22 @@ fn cavity_matches_ghia_re100() {
     assert_pass(validation::cavity(64, 100.0));
 }
 
-/// Force-driven channel at several relaxation times, for both collision models. A regularized
+/// Force-driven channel at several relaxation times, for every collision model. A regularized
 /// collision that drops the first non-equilibrium moment under forcing applies only (3 − ω)/2
 /// of the force, which shows up here as a 40% error at τ = 0.55 and none at τ = 1.
 #[test]
 fn forced_channel_is_independent_of_tau() {
-    use navier_stokes::lbm::{Boundary, Edges, Lbm};
+    use navier_stokes::lbm::{Boundary, Collision, Edges, Lbm};
     use navier_stokes::Real;
     let ny = 20usize;
-    for reg in [true, false] {
+    for col in [Collision::Regularized, Collision::Bgk, Collision::TRT] {
         for tau in [0.55f64, 0.65, 0.8, 1.0] {
             let nu = (tau - 0.5) / 3.0;
             let mut e = Edges::periodic();
             e.top = Boundary::Wall;
             e.bottom = Boundary::Wall;
             let mut l = Lbm::new(4, ny, nu as Real, e);
-            l.regularized = reg;
+            l.collision = col;
             let f = 8.0 * nu * 0.05 / (ny * ny) as f64;
             l.force[0] = f as Real;
             let steps = (1.5 * (ny * ny) as f64 / nu) as u64;
@@ -52,7 +52,26 @@ fn forced_channel_is_independent_of_tau() {
                 den += exact * exact;
             }
             let err = (num / den).sqrt();
-            assert!(err < 0.01, "regularized={reg} tau={tau}: rel. L2 error {err:.3e}");
+            assert!(err < 0.01, "{col:?} tau={tau}: rel. L2 error {err:.3e}");
         }
     }
+}
+
+/// Damped CLI walls on the manufactured annulus: with TRT at fixed Λ the error does not
+/// depend on τ, as for plain CLI (same steady state), while Bouzidi's does. A fixed step count
+/// is used because f32 round-off stops the residual near 5e-6 for every wall model.
+#[test]
+fn damped_cli_annulus_error_is_independent_of_tau() {
+    use navier_stokes::benchmark::Walls;
+    use navier_stokes::lbm::Collision;
+    let trt = Collision::Trt { magic: 3.0 / 16.0 };
+    let spread = |walls| {
+        let run = |tau| navier_stokes::mms::annulus(32, walls, trt, tau, 5.0, 0.0, 20_000).l2;
+        let (a, b) = (run(0.55), run(0.65));
+        assert!(a.is_finite() && b.is_finite() && a < 0.1 && b < 0.1, "{walls:?}: L2 {a:.3e}, {b:.3e}");
+        (a / b - 1.0).abs()
+    };
+    let (damped, bouzidi) = (spread(Walls::CliDamped), spread(Walls::Bouzidi));
+    assert!(damped < 2e-3, "damped CLI L2 changes by {damped:.1e} between tau 0.55 and 0.65");
+    assert!(bouzidi > 5e-2, "Bouzidi L2 changes by only {bouzidi:.1e}; the test no longer discriminates");
 }

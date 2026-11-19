@@ -11,7 +11,7 @@
 //!   against interpolated (Bouzidi) walls, at several diameters in cells.
 
 use crate::benchmark::{self, Case, Outcome, Walls, REF_2D1_CD, REF_2D1_CL, REF_2D1_DP};
-use crate::lbm::{Edges, Lbm};
+use crate::lbm::{Collision, Edges, Lbm};
 use crate::Real;
 use std::f64::consts::PI;
 use std::fmt::Write as _;
@@ -109,17 +109,19 @@ pub fn taylor_green(ns: &[usize], tau: f64, u_ref: f64) -> Vec<TgPoint> {
 }
 
 /// Schäfer–Turek 2D-1 at each diameter and wall model. Ū follows `u_mean(d)`.
-pub fn cylinder(ds: &[usize], walls: &[Walls], u_mean: impl Fn(usize) -> f64, log: bool) -> Vec<Outcome> {
+pub fn cylinder(ds: &[usize], walls: &[Walls], collision: Collision, u_mean: impl Fn(usize) -> f64, log: bool) -> Vec<Outcome> {
     let mut out = Vec::new();
     for &w in walls {
         for &d in ds {
-            let c = Case { d, re: 20.0, u_mean: u_mean(d), walls: w };
+            let c = Case { d, re: 20.0, u_mean: u_mean(d), walls: w, collision };
             let o = benchmark::run_steady(&c, 1e-7, 400.0);
             if log {
                 eprintln!(
-                    "  2D-1 {:<9} D={:<3} C_d={:.5} C_l={:+.5} dp={:.5}  ({} steps, {:.0}s, {:.0} MLUPS)",
+                    "  2D-1 {:<9} {} D={:<3} tau={:.4} C_d={:.5} C_l={:+.5} dp={:.5}  ({} steps, {:.0}s, {:.0} MLUPS)",
                     w.name(),
+                    collision.name(),
                     d,
+                    0.5 + 3.0 * c.u_mean * d as f64 / c.re,
                     o.cd,
                     o.cl,
                     o.dp,

@@ -4,6 +4,22 @@ All notable changes to this project. Versions follow [Semantic Versioning](https
 
 ## Unreleased
 
+### Added
+
+- **Curved-wall verification.** `nsim study mms` runs a manufactured solution: a body-forced
+  flow in an annulus whose walls cut the lattice at irregular distances. It checks the wall rule
+  on its own and measures how the error changes with τ. Staircase walls converge at first order;
+  Bouzidi and CLI walls converge at second order. `nsim study stability` measures the
+  least-damped mode of a small closed box at rest, for any q per side. See
+  `docs/verification.md` §8.
+- **TRT collision** (`--collision trt`, Λ = 3/16) and two new curved-wall rules. `--walls cli`
+  is Ginzburg's central linear interpolation, whose steady solution does not depend on τ at fixed
+  Λ. `--walls cli-damped` takes a quarter of the halfway term from the previous step. It has the
+  same steady solution as CLI, but it damps a staggered-momentum mode that plain CLI amplifies
+  once the fluid moves (+5.7e-6 per step at Re 5, growing as u²). It converged in every tested run
+  where plain CLI drifts or diverges. On the 2D-2 cylinder it matches plain CLI to 0.1% and, at
+  τ = 0.5045, cuts the period-2 lift ripple from 4.3e-2 to 4.7e-3 (`NSIM_2D2_RIPPLE=1` prints it).
+
 ### Changed
 
 - **New colour scheme: Obsidian & Gold.** The art view, the field views (vorticity, speed,
