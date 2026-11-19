@@ -210,6 +210,8 @@ pub struct WallLinks {
     scheme: WallScheme,
     /// Weight β of the previous step's halfway term in [`WallScheme::CliDamped`] (0 elsewhere).
     lag: Real,
+    /// If positive, the lag on a link with wall distance q is min(`lag`, `lag_slope`·q).
+    lag_slope: Real,
     /// f*_ī(x_f) of the previous step on every link, used when `lag` is non-zero.
     prev: Vec<[Real; Q]>,
 }
@@ -227,10 +229,11 @@ pub enum WallScheme {
     Cli,
     /// CLI with the halfway term spread over two steps:
     /// f_i(t+1) = (1 − β)·f*_ī(x_f, t) + β·f*_ī(x_f, t−1) + κ·(f*_ī(x_f + c_i, t) − f*_i(x_f, t)),
-    /// β = ¼. A steady state is exactly plain CLI's, so it keeps CLI's τ-independence. The lag
-    /// damps the staggered-momentum mode (j_x ∝ (−1)^(x+t)), which plain CLI leaves neutral at
-    /// rest and amplifies at a rate ∝ u² once the fluid moves. Not unconditionally stable: at
-    /// τ ≥ 1.7, links with small q (≤ 0.04 at τ = 4) are unstable at rest; see
+    /// β = min(¼, 2q) on a link with wall distance q. A steady state is exactly plain CLI's
+    /// whatever β is, so it keeps CLI's τ-independence. The lag damps the staggered-momentum
+    /// mode (j_x ∝ (−1)^(x+t)), which plain CLI leaves neutral at rest and amplifies at a rate
+    /// ∝ u² once the fluid moves. A fixed β = ¼ is unstable at τ ≥ 1.7 on links with small q
+    /// (≤ 0.04 at τ = 4); capping it at 2q removes that up to τ = 32 at least. See
     /// `docs/verification.md` §8.3.
     CliDamped,
 }
@@ -421,7 +424,8 @@ impl Ctx<'_> {
             let k = (1.0 - 2.0 * q) / (1.0 + 2.0 * q);
             let mut v = own_bounce + k * (self.f[s * Q + o] - self.f[idx * Q + i]);
             if let Some(w) = self.walls.filter(|w| w.lag != 0.0 && !w.prev.is_empty()) {
-                v += w.lag * (w.prev[slot][i] - own_bounce);
+                let b = if w.lag_slope > 0.0 { w.lag.min(w.lag_slope * q) } else { w.lag };
+                v += b * (w.prev[slot][i] - own_bounce);
             }
             return v;
         }
@@ -678,8 +682,23 @@ impl Lbm {
     pub fn set_wall_scheme(&mut self, scheme: WallScheme) {
         if let Some(w) = self.walls.as_mut() {
             w.scheme = scheme;
-            w.lag = if scheme == WallScheme::CliDamped { 0.25 } else { 0.0 };
+            let damped = scheme == WallScheme::CliDamped;
+            w.lag = if damped { 0.25 } else { 0.0 };
+            w.lag_slope = if damped { 2.0 } else { 0.0 };
             w.prev.clear();
+        }
+    }
+
+    /// Study overrides of the CLI lag from the environment: `NSIM_CLI_LAG` sets β and
+    /// `NSIM_CLI_LAG_SLOPE` sets the slope s of the q-dependent lag min(β, s·q); 0 gives a
+    /// fixed β on every link.
+    pub fn apply_cli_lag_env(&mut self) {
+        let get = |k: &str| std::env::var(k).ok().and_then(|s| s.parse::<Real>().ok());
+        if let Some(b) = get("NSIM_CLI_LAG") {
+            self.set_cli_lag(b);
+        }
+        if let (Some(sl), Some(w)) = (get("NSIM_CLI_LAG_SLOPE"), self.walls.as_mut()) {
+            w.lag_slope = sl;
         }
     }
 

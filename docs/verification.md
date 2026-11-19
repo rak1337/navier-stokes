@@ -125,7 +125,14 @@ The lattice setup is in `src/benchmark.rs`. The cylinder walls use either the ce
 methods by Nabh (1998) and listed as the reference on the benchmark's FEATFLOW page (rounded here
 to the digits used); they lie inside the 1996 bands:
 C_d = 5.57954 (band 5.57–5.59), C_l = 0.010619 (0.0104–0.0110), Δp = 0.11752 (0.1172–0.1176). For 2D-2, the centre of the bands given by
-Schäfer & Turek: C_d,max = 3.22–3.24, C_l,max = 0.99–1.01, St = 0.295–0.305.
+Schäfer & Turek: C_d,max = 3.22–3.24, C_l,max = 0.99–1.01, St = 0.295–0.305. These 1996
+bands come from the spread of the participating groups, not from a converged computation. The
+benchmark's FEATFLOW page also lists a later Q2/P1 finite-element series (Crank–Nicolson, levels
+3–6, up to 667 264 unknowns), with the maximum taken over one lift cycle. Its peak lift settles
+*below* the band: C_l,max = 0.9805, 0.9838, 0.9860 and 0.9859 on levels 3–6 (k = 1/400 to level 5,
+1/200 on level 6). Its peak drag is still rising, at 3.1958, 3.2122 and 3.2200 on levels 4–6, and
+St = 0.3019 on level 6. The same page gives C_l,min = −1.0206, so the lift cycle is not
+symmetric: the cylinder sits 0.01 below the channel centre line.
 
 ### 4.1 Things that had to be right first
 
@@ -267,9 +274,13 @@ below the band. The peak lift is the most sensitive quantity in this benchmark, 
 depends on the phase of vortex formation at the rear of the cylinder; the published groups
 spread over 0.99–1.01 on far finer grids. Possible causes are the τ = 0.536 used here (close to
 the stability edge, where the regularized collision adds numerical dissipation), the sampling of
-the maximum at discrete steps, and the outlet's effect on the wake. This is an open item. With
+the maximum at discrete steps, and the outlet's effect on the wake. With
 TRT, a D = 80 run (§8.4) gives C_l,max = 0.985, still 1.5% below the band, though it barely
-moves from D = 40. Resolution and the wall rule are therefore not the cause.
+moves from D = 40. Resolution and the wall rule are therefore not the cause. **Resolved:** the
+converged finite-element value on the FEATFLOW page is 0.9859–0.9860 (see "Reference values"
+above), and the D = 80 TRT runs agree with it to 0.05% (0.9853–0.9855). The 1.5% "gap" is
+between that value and the 1996 band, not between this solver and the converged answer. The
+`validate` gate still measures against the band centre (1.00) and keeps its 3e-2 tolerance.
 
 ```bash
 nsim study cylinder-2d2 --d 20,40 --walls both --u 0.06 -o out/study-2d2
@@ -452,9 +463,31 @@ solution and works across τ = 0.51–2 with flow, but it is not unconditionally
 * **q near 1 at τ = 0.505.** Over 10⁶ steps the four-sided box grows at +8.7e-6 per step at
   q = 0.99 and +3.0e-5 at q = 0.999 (q = 0.97: −3.7e-5). By τ = 0.51 every q tested is damped.
 
-The lag only acts on unsteady and period-2 signals, so β can depend on τ and q without
-changing the steady solution or its τ-independence. A β(τ, q) that stays inside the stable
-region is the obvious next step, but it is not built or tested here.
+**The q-dependent lag (default).** The lag only acts on unsteady and period-2 signals, so β can
+depend on q without changing the steady solution or its τ-independence. In the table above the
+unstable q at large τ is roughly β/5 or below, so cli-damped now uses β = min(¼, s·q) with
+s = 2, which keeps the full ¼ on every link with q ≥ ⅛. Rest scans, with a rate above 1e-8 per
+step or a NaN counted as unstable, in flat, corner and four-sided boxes:
+
+| s | τ = 0.505–1, q = 0.001–0.99 (10⁵ steps) and τ = 1.2–8, q = 0.001–0.1 (2·10⁴ steps) | τ = 12, 16, 32, q = 0.001–0.5 (2·10⁴ steps) |
+| ---: | ---: | ---: |
+| 0 (β = ¼ on every link) | small q at τ ≥ 1.7 (table above) | |
+| 1 | 0 of 420 | |
+| 2 | 0 of 420 | 0 of 117 |
+| 4 | 0 of 420 | 20 of 117 (q = 0.02–0.06) |
+| 8 | 80 of 420 | |
+
+With flow, s = 2 gives the same MMS errors as a fixed β = ¼ at N = 128 and τ = 0.51–2, to all
+printed digits in L2 (3.2124e-3 at τ = 0.51), as it must for a steady solution. The
+perturbation-growth (Lyapunov) estimate stays negative at τ = 0.505, 0.51 and 0.52 for Re = 5
+and 10: −6.3e-5, −1.26e-4 and −2.5e-4 per step. On
+2D-2 at D = 20, τ = 0.5045 (§8.4) the lift ripple stays flat: rms 1.07e-3 in both halves, max
+4.5e-3, against 1.1e-3 and 4.7e-3 for a fixed β. The unsteady peaks move by 0.2% (C_d,max
+3.3305) and 0.4% (C_l,max 0.9892), because the lag acts at order ∂f/∂t. Throughput on 2D-2 at
+D = 20 is unchanged (142–147 MLUPS before, 148 after, same machine).
+
+The fixed-β tables in this section and in §8.4 were measured before this change, with
+β = ¼ on every link; `NSIM_CLI_LAG_SLOPE=0` reproduces them.
 
 Other variants were tried and rejected. Averaging the whole correction over two steps,
 ½(Δ_t + Δ_{t−1}), makes the staggered mode exactly neutral but is unstable at rest for
@@ -469,8 +502,8 @@ delay (β = 1) to remove it. Ginzburg & d'Humières (2003, *Phys. Rev. E* 68, 06
 obtained and has not been checked. Against the 2008 paper, three things here appear to be new:
 the flow-driven growth of the staggered mode under plain CLI at a rate ∝ u_max² (§8.2); the
 partial lag β = ¼ on the halfway term alone, with the stability comparison above, showing it
-stable where the full delay fails (τ ≤ 0.6 and τ = 2); and the small-q, large-τ limit that any
-β > 0 has. MGULI and MGDLI, which the 2008 paper recommends because they do not support
+stable where the full delay fails (τ ≤ 0.6 and τ = 2); the small-q, large-τ limit that any
+fixed β > 0 has; and the q-dependent lag min(¼, 2q) that removes it up to τ = 32. MGULI and MGDLI, which the 2008 paper recommends because they do not support
 staggered solutions, have not been compared.
 
 Reproduce (64-bit build):
@@ -479,10 +512,12 @@ Reproduce (64-bit build):
 cargo build --release --no-default-features --features f64 --target-dir target/f64
 target/f64/release/nsim study mms --n 32,64,128,256,512 --walls cli-damped --collision trt --tau 0.8 --re 5 -o out/mms
 target/f64/release/nsim study mms --n 128 --walls cli-damped --collision trt --tau 0.51,0.52,0.55,0.6,0.7,0.8,1,1.4,2 --re 5 -o out/mms
-target/f64/release/nsim study stability --walls cli-damped --collision trt --tau 0.505,0.51,0.52,0.55,0.6,0.8,1,2,4 --q 0.01,0.05,0.1,0.25,0.5,0.75,0.9,0.99 --sides all --probe-steps 100000 -o out/stab
-NSIM_CLI_LAG=1 target/f64/release/nsim study stability --walls cli-damped --collision trt --tau 0.505,0.51,0.52,0.55,0.6,0.8,1,2,4 --q 0.01,0.05,0.1,0.25,0.5,0.75,0.9,0.99 --sides all --probe-steps 100000 -o out/stab
-NSIM_CLI_LAG=0.25 target/f64/release/nsim study stability --walls cli-damped --collision trt --tau 2,3,4,8 --q 0.001,0.002,0.004,0.007,0.01,0.015,0.02,0.03,0.04,0.06 --sides flat -o out/stab
-NSIM_CLI_LAG=1 target/f64/release/nsim study mms --n 128 --walls cli-damped --collision trt --tau 0.51,0.52,0.55,0.6,0.65,0.7,0.8,1,1.4,2 --re 5 -o out/mms
+NSIM_CLI_LAG_SLOPE=0 target/f64/release/nsim study stability --walls cli-damped --collision trt --tau 0.505,0.51,0.52,0.55,0.6,0.8,1,2,4 --q 0.01,0.05,0.1,0.25,0.5,0.75,0.9,0.99 --sides all --probe-steps 100000 -o out/stab
+NSIM_CLI_LAG_SLOPE=0 NSIM_CLI_LAG=1 target/f64/release/nsim study stability --walls cli-damped --collision trt --tau 0.505,0.51,0.52,0.55,0.6,0.8,1,2,4 --q 0.01,0.05,0.1,0.25,0.5,0.75,0.9,0.99 --sides all --probe-steps 100000 -o out/stab
+NSIM_CLI_LAG_SLOPE=0 NSIM_CLI_LAG=0.25 target/f64/release/nsim study stability --walls cli-damped --collision trt --tau 2,3,4,8 --q 0.001,0.002,0.004,0.007,0.01,0.015,0.02,0.03,0.04,0.06 --sides flat -o out/stab
+target/f64/release/nsim study stability --walls cli-damped --collision trt --tau 1.2,1.5,1.7,2,3,4,8,12,16,32 --q 0.001,0.002,0.004,0.007,0.01,0.015,0.02,0.03,0.04,0.06,0.1 --sides flat --probe-steps 20000 -o out/stab  # also --sides corner, all
+NSIM_MMS_LYAP=1 NSIM_MMS_TRACE=1 target/f64/release/nsim study mms --n 64 --walls cli-damped --collision trt --tau 0.505,0.51,0.52 --re 10 -o out/mms
+NSIM_CLI_LAG_SLOPE=0 NSIM_CLI_LAG=1 target/f64/release/nsim study mms --n 128 --walls cli-damped --collision trt --tau 0.51,0.52,0.55,0.6,0.65,0.7,0.8,1,1.4,2 --re 5 -o out/mms
 NSIM_MMS_LYAP=1 NSIM_MMS_TRACE=1 NSIM_MMS_MAX_STEPS=30000 target/f64/release/nsim study mms --n 64 --walls cli --collision trt --tau 0.8 --re 5 -o out/mms
 ```
 
@@ -534,7 +569,9 @@ of steps per period) hardly at all.
   peak lift is not: TRT moves the D = 40 value from 0.970 (regularized BGK with Bouzidi, §4.4)
   to 0.982–0.983, and D = 80 gives 0.9853–0.9855, 1.5% below the band (0.99–1.01). From D = 40
   to 80 it moves by only +0.003, so the shortfall is not under-resolution, and the two wall
-  rules agree to 2e-4, so it is not the wall rule. Its cause is open (§9).
+  rules agree to 2e-4, so it is not the wall rule. Against the converged finite-element value on
+  the benchmark's FEATFLOW page (C_l,max = 0.9859–0.9860, §4 "Reference values") the D = 80 runs
+  differ by 0.05%: the band, not the solver, is off.
 * At D = 80 both rules' ripple is flat between the two halves of the window, and damped CLI's
   is 30% below Bouzidi's.
 
@@ -556,10 +593,10 @@ NSIM_2D2_RIPPLE=1 nsim study cylinder-2d2 --d 80 --walls cli-damped --collision 
   a D = 80 grid would narrow that bar (§4.2).
 * In 32-bit floats the steady lift and the drag residual sit on a round-off floor (§4.2). Storing
   f_i − w_i would lower it.
-* Peak lift in 2D-2 settles at 0.985 with TRT (D = 40 to 80 moves it by +0.003, §8.4), 1.5%
-  below the reference band, with either wall rule. Untested causes: the pressure outlet and
-  sponge near the wake, compressibility at Ū = 0.015, τ = 0.536 itself, and how often the
-  maximum is sampled.
+* Peak lift in 2D-2 settles at 0.985 with TRT (D = 40 to 80 moves it by +0.003, §8.4). That is
+  1.5% below the 1996 band but within 0.05% of the converged FEATFLOW finite-element value
+  (0.9859–0.9860). Not yet compared: C_l,min (FEATFLOW −1.0206), the mean lift and the drag
+  minimum, which the solver does not yet report.
 * The drag error at fixed grid depends on τ (§4.3); a TRT collision would remove that.
 * The forces of the demonstration scenarios are not verified against a reference. For the race
   car, the README gives a blockage study (C_d converges to about 1.0 per car length at 10%

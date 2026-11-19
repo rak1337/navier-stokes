@@ -50,7 +50,7 @@ struct StudyArgs {
     /// Taylor–Green grid sizes.
     #[arg(long, value_delimiter = ',', default_value = "16,32,64,128,256")]
     n: Vec<usize>,
-    /// Wall models: staircase, bouzidi, cli (Ginzburg central linear interpolation), cli-damped (CLI with a quarter of the halfway term taken from the previous step, stable with flow), both (staircase and bouzidi) or all.
+    /// Wall models: staircase, bouzidi, cli (Ginzburg central linear interpolation), cli-damped (CLI with min(¼, 2q) of the halfway term taken from the previous step, stable with flow), both (staircase and bouzidi) or all.
     #[arg(long, default_value = "both")]
     walls: String,
     /// Mean inflow Ū at the smallest diameter (peak inflow is 1.5 Ū).

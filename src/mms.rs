@@ -200,9 +200,7 @@ fn solve<P: Fn(f64, f64) -> f64>(
     if walls != Walls::Staircase && solid.iter().any(|&b| b) {
         l.set_curved_walls(inside);
         l.set_wall_scheme(walls.scheme());
-        if let Some(b) = std::env::var("NSIM_CLI_LAG").ok().and_then(|s| s.parse().ok()) {
-            l.set_cli_lag(b);
-        }
+        l.apply_cli_lag_env();
     }
     l.force_field = Some(force);
     l.init(|x, y| {

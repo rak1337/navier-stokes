@@ -47,9 +47,7 @@ pub fn box_growth(l: usize, q: BoxWalls, walls: Walls, collision: Collision, tau
     if walls != Walls::Staircase {
         lbm.set_curved_walls(inside);
         lbm.set_wall_scheme(walls.scheme());
-        if let Some(b) = std::env::var("NSIM_CLI_LAG").ok().and_then(|s| s.parse().ok()) {
-            lbm.set_cli_lag(b);
-        }
+        lbm.apply_cli_lag_env();
     }
     // Deterministic pseudo-random start.
     let mut seed = 0x2545F4914F6CDD1Du64;

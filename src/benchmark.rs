@@ -166,6 +166,7 @@ pub fn setup(c: &Case) -> Sim {
         let r2 = 0.25 * d * d;
         s.lbm.set_curved_walls(move |x, y| (x - cx).powi(2) + (y - cy).powi(2) <= r2);
         s.lbm.set_wall_scheme(c.walls.scheme());
+        s.lbm.apply_cli_lag_env();
     }
     // The inlet (which reflects sound) and the pressure outlet form a quarter-wave organ pipe
     // with period 4·L/c_s = 4√3·nx steps. A ramp shorter than that rings the pipe, and the
