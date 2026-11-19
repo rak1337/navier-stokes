@@ -15,10 +15,17 @@ All notable changes to this project. Versions follow [Semantic Versioning](https
 - **TRT collision** (`--collision trt`, Λ = 3/16) and two new curved-wall rules. `--walls cli`
   is Ginzburg's central linear interpolation, whose steady solution does not depend on τ at fixed
   Λ. `--walls cli-damped` takes a quarter of the halfway term from the previous step. It has the
-  same steady solution as CLI, but it damps a staggered-momentum mode that plain CLI amplifies
-  once the fluid moves (+5.7e-6 per step at Re 5, growing as u²). It converged in every tested run
-  where plain CLI drifts or diverges. On the 2D-2 cylinder it matches plain CLI to 0.1% and, at
-  τ = 0.5045, cuts the period-2 lift ripple from 4.3e-2 to 4.7e-3 (`NSIM_2D2_RIPPLE=1` prints it).
+  same steady solution as CLI, but it damps the staggered-momentum mode (the staggered invariant
+  of Ginzburg et al. 2008, §5.4) that plain CLI amplifies once the fluid moves (+5.7e-6 per step
+  at Re 5, growing as u²). Where the paper's full delay diverges (τ ≤ 0.6) or settles on a wrong
+  state (τ = 2), the quarter lag converges to CLI's solution. It is not unconditionally stable:
+  at τ ≥ 1.7 wall links with q ≤ 0.005–0.04 are unstable at rest, and it is marginal at τ = 0.505
+  for q ≥ 0.99 (`docs/verification.md` §8.3). On the 2D-2 cylinder it matches plain CLI to 0.1%
+  and, at τ = 0.5045, cuts the period-2 lift ripple from 4.3e-2 to 4.7e-3 (`NSIM_2D2_RIPPLE=1`
+  prints it).
+- `nsim study stability` reports the mean growth rate over the second half of the probe, not the
+  last window, and rescales the lagged wall history with the populations. The last-window rate
+  had reported a slow transient as a growing plain-CLI mode at rest.
 
 ### Changed
 

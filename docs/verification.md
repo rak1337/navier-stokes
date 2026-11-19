@@ -357,11 +357,15 @@ rises for every τ ≥ 0.55 at N = 128, and it diverges at τ = 2. Two probes lo
 **At rest** (`nsim study stability`), a closed box of 12 × 12 fluid cells whose walls sit a
 distance q from the first cell centres is perturbed and power-iterated. Halfway bounce-back and
 plain CLI both leave one mode exactly neutral: a staggered momentum, j_x ∝ (−1)^(x+t) and
-j_y ∝ (−1)^(y+t). It is an invariant of the D2Q9 streaming (every population with c_x = ±1 moves
-one cell, so the sign alternates in x and in t) that collision and halfway bounce-back both
-preserve. Bouzidi damps it (−0.0065 to −0.0095 per step, except at q = ½). Plain CLI also has a
-growing mode at rest when a corner cell sees two cut links with q = 0.01 (+3.5e-5 per step at
-τ = 0.8, +7.5e-5 at τ = 0.55).
+j_y ∝ (−1)^(y+t). This is the staggered invariant of Ginzburg, Verhaeghe & d'Humières (2008,
+§5.4, Eq. 5.27–5.29): bounce-back, CLI and MR1 satisfy their closure relations exactly, so they
+support a period-2 solution that nothing in the scheme damps. Bouzidi does not, and damps it
+(−6.5e-3 to −9.5e-3 per step at τ = 0.8, −1.6e-3 at τ = 0.55; neutral at q = ½, where it is
+halfway bounce-back). The probe reports the mean rate over the second half of the run. An
+earlier version of this page reported a growing plain-CLI mode at rest for corner cells with
+q = 0.01, from the last 500-step window alone. That was a slow transient: the averaged rate falls
+from 1.8e-5 per step over 20k steps to 1.2e-6 over 100k and 4e-10 over 400k (τ = 0.52), and
+plain CLI is neutral, not growing, at every rest point tested.
 
 **With flow**, a twin run of the annulus perturbed by 10⁻⁹ and rescaled each window
 (`NSIM_MMS_LYAP=1`) gives the largest Lyapunov exponent per step about the steady state
@@ -387,7 +391,9 @@ grows as u_max² and hardly depends on Λ:
 
 (7.0e-6 to 7.9e-6 at Re = 5 for Λ from 1/12 to 1.) So the CLI correction couples the base flow
 into the one mode that nothing in the scheme damps. Bouzidi survives because it damps that
-mode, at the cost of a τ-dependent wall.
+mode, at the cost of a τ-dependent wall. Ginzburg et al. (2008) treat the staggered solution as
+a neutral invariant of the wall rule at rest; the growth driven by a mean flow, at a rate
+∝ u_max², is not in that paper.
 
 ### 8.3 The fix: a lagged halfway term
 
@@ -405,22 +411,67 @@ value per wall link.
 | --- | ---: | ---: |
 | Flow, Re = 5, exponent per step | +5.7e-6 | −2.7e-3 |
 | Flow, Re = 10, exponent per step | +2.4e-5 | −3.3e-3 |
-| Rest, worst over τ = 0.505–4, q = 0.01–0.99, two box layouts | +7.5e-5 | −4.3e-5 |
 | Steps to residual 1e-11, N = 128, τ = 0.8 | never (4M cap) | 20,480 |
 | Converges at τ = 2, N = 128 | diverges | 8,192 steps |
+
+**Against the prior-art remedy.** Ginzburg et al. (2008, Eq. 5.30) kill the staggered solution
+by taking the halfway value entirely from the previous step, f_ī(t+1) = f̃_i(t−1), and warn that
+this can worsen conservation and stability. In the notation here that is a lag of β = 1, and
+`NSIM_CLI_LAG` sets β. The same probes, at the same settings:
+
+| Probe | β = 0 (plain CLI) | β = ¼ (damped CLI) | β = 1 (full delay) |
+| --- | ---: | ---: | ---: |
+| Rest box, τ = 0.505–4, q = 0.01–0.99, corner and four-sided layouts: rate > 1e-8 per step (100k-step probe) | 6 of 144, all slow transients\* | 5 of 144 | 61 of 144 |
+| Rest box, τ = 0.505–0.6 only | 6 of 80\* | 1 of 80 (+1.9e-6, τ = 0.505, q = 0.99) | 49 of 80 |
+| Annulus with flow, N = 128, Re = 5, τ = 0.51–0.6 | residual stalls | converges, L2 3.211e-3 to 3.212e-3 | diverges within 2,048 steps |
+| Annulus with flow, τ = 0.65–1.4 | residual stalls | converges | converges, same errors as β = ¼ |
+| Annulus with flow, τ = 2 | diverges | converges, L2 3.31e-3 | settles on a wrong state, L2 0.52 |
+| Annulus with flow, N = 64, τ = 0.8, Lyapunov exponent | +5.7e-6 | −2.3e-3 to −4.1e-3 | −2.2e-3 to −4.2e-3 |
+
+\* Corner cells with q ≤ 0.25 at τ ≤ 0.55 (up to +3.4e-6). At q = 0.01 they fall to ≤ 4e-10 by 400k steps (§8.2):
+the neutral staggered mode, approached slowly.
+
+The full delay works only in a window around τ ≈ 0.8–1.4. The partial lag keeps its steady
+solution and works across τ = 0.51–2 with flow, but it is not unconditionally stable:
+
+* **Small q at large τ.** Any β > 0 makes a wall link with small q unstable at rest once τ is
+  large, on a flat wall as well as in a corner. The largest unstable q, for a flat-walled box:
+
+  | τ | β = 0.02 | β = 0.05 | β = ¼ |
+  | ---: | ---: | ---: | ---: |
+  | ≤ 1.5 | none ≥ 0.001 | none ≥ 0.001 | none ≥ 0.001 |
+  | 1.7 | | | 0.005 |
+  | 2 | 0.001 | 0.002 | 0.015 |
+  | 3 | 0.002 | 0.004 | 0.03 |
+  | 4 | 0.002 | 0.007 | 0.04 |
+  | 8 | 0.004 | 0.01 | 0.04 |
+
+  At τ = 2, q = 0.01, β = ¼ the mode grows at +0.031 per step. Plain CLI is neutral at the same
+  points. The four unstable β = ¼ cases above τ = 0.6 in the rest table are all q = 0.01 at
+  τ = 2 and 4. The annulus converges at τ = 2 only because none of its links has so small a q.
+* **q near 1 at τ = 0.505.** Over 10⁶ steps the four-sided box grows at +8.7e-6 per step at
+  q = 0.99 and +3.0e-5 at q = 0.999 (q = 0.97: −3.7e-5). By τ = 0.51 every q tested is damped.
+
+The lag only acts on unsteady and period-2 signals, so β can depend on τ and q without
+changing the steady solution or its τ-independence. A β(τ, q) that stays inside the stable
+region is the obvious next step, but it is not built or tested here.
 
 Other variants were tried and rejected. Averaging the whole correction over two steps,
 ½(Δ_t + Δ_{t−1}), makes the staggered mode exactly neutral but is unstable at rest for
 q ≤ 0.1 at τ = 0.52. Over-weighting the previous correction damps the staggered mode but blows
 up within 500 steps at τ ≤ 0.55. Applying memory to the symmetric or antisymmetric part of the
-correction alone is unstable. A halfway-term weight of ½ instead of ¼ is unstable at τ ≤ 0.51
-for q near 1.
+correction alone is unstable. A halfway-term weight of ½ instead of ¼ is unstable at
+τ = 0.505–0.51 for q ≥ 0.9 (+1.2e-3 to +2.2e-3 per step at τ = 0.505).
 
-**Status of the claim.** Ginzburg & d'Humières (2003) and Ginzburg, Verhaeghe & d'Humières
-(2008) introduce CLI and analyse its exact parametrization. Their stability analysis could not
-be checked for this page: the sources were not reachable from here. Until they are read, the
-damped variant and the flow-driven staggered mode should be treated as observations of this
-code, not as new results.
+**Status of the claim.** Ginzburg, Verhaeghe & d'Humières (2008, §5.4–5.5) already identify the
+staggered solution supported by bounce-back and CLI, give its invariants, and propose the full
+delay (β = 1) to remove it. Ginzburg & d'Humières (2003, *Phys. Rev. E* 68, 066614) was not
+obtained and has not been checked. Against the 2008 paper, three things here appear to be new:
+the flow-driven growth of the staggered mode under plain CLI at a rate ∝ u_max² (§8.2); the
+partial lag β = ¼ on the halfway term alone, with the stability comparison above, showing it
+stable where the full delay fails (τ ≤ 0.6 and τ = 2); and the small-q, large-τ limit that any
+β > 0 has. MGULI and MGDLI, which the 2008 paper recommends because they do not support
+staggered solutions, have not been compared.
 
 Reproduce (64-bit build):
 
@@ -428,7 +479,10 @@ Reproduce (64-bit build):
 cargo build --release --no-default-features --features f64 --target-dir target/f64
 target/f64/release/nsim study mms --n 32,64,128,256,512 --walls cli-damped --collision trt --tau 0.8 --re 5 -o out/mms
 target/f64/release/nsim study mms --n 128 --walls cli-damped --collision trt --tau 0.51,0.52,0.55,0.6,0.7,0.8,1,1.4,2 --re 5 -o out/mms
-target/f64/release/nsim study stability --walls cli-damped --collision trt --tau 0.52 --sides corner -o out/stab
+target/f64/release/nsim study stability --walls cli-damped --collision trt --tau 0.505,0.51,0.52,0.55,0.6,0.8,1,2,4 --q 0.01,0.05,0.1,0.25,0.5,0.75,0.9,0.99 --sides all --probe-steps 100000 -o out/stab
+NSIM_CLI_LAG=1 target/f64/release/nsim study stability --walls cli-damped --collision trt --tau 0.505,0.51,0.52,0.55,0.6,0.8,1,2,4 --q 0.01,0.05,0.1,0.25,0.5,0.75,0.9,0.99 --sides all --probe-steps 100000 -o out/stab
+NSIM_CLI_LAG=0.25 target/f64/release/nsim study stability --walls cli-damped --collision trt --tau 2,3,4,8 --q 0.001,0.002,0.004,0.007,0.01,0.015,0.02,0.03,0.04,0.06 --sides flat -o out/stab
+NSIM_CLI_LAG=1 target/f64/release/nsim study mms --n 128 --walls cli-damped --collision trt --tau 0.51,0.52,0.55,0.6,0.65,0.7,0.8,1,1.4,2 --re 5 -o out/mms
 NSIM_MMS_LYAP=1 NSIM_MMS_TRACE=1 NSIM_MMS_MAX_STEPS=30000 target/f64/release/nsim study mms --n 64 --walls cli --collision trt --tau 0.8 --re 5 -o out/mms
 ```
 
@@ -510,7 +564,10 @@ NSIM_2D2_RIPPLE=1 nsim study cylinder-2d2 --d 80 --walls cli-damped --collision 
 * The forces of the demonstration scenarios are not verified against a reference. For the race
   car, the README gives a blockage study (C_d converges to about 1.0 per car length at 10%
   blockage) and a single grid check that moved C_d by 14%, so its drag is indicative only.
-* The CLI stability analysis in Ginzburg et al. (2003, 2008) has not been read against §8.2–8.3.
+* Damped CLI is unstable at rest for small q at τ ≥ 2 and marginal for q ≥ 0.99 at τ = 0.505
+  (§8.3). A β(τ, q) schedule inside the stable region is untested.
+* Ginzburg & d'Humières (2003) has not been read against §8.2–8.3, and MGULI/MGDLI (Ginzburg et al.
+  2008), which do not support the staggered solution, have not been compared.
 * Damped CLI is measured on 2D-2 at D = 20 to 80 (§8.4), but not on a moving body.
 * The GPU solver has staircase walls only, so the studio does not reproduce §4's Bouzidi
   numbers. `tests/gpu.rs` checks it step for step against the CPU solver on staircase walls.

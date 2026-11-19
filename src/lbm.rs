@@ -229,7 +229,9 @@ pub enum WallScheme {
     /// f_i(t+1) = (1 − β)·f*_ī(x_f, t) + β·f*_ī(x_f, t−1) + κ·(f*_ī(x_f + c_i, t) − f*_i(x_f, t)),
     /// β = ¼. A steady state is exactly plain CLI's, so it keeps CLI's τ-independence. The lag
     /// damps the staggered-momentum mode (j_x ∝ (−1)^(x+t)), which plain CLI leaves neutral at
-    /// rest and amplifies at a rate ∝ u² once the fluid moves.
+    /// rest and amplifies at a rate ∝ u² once the fluid moves. Not unconditionally stable: at
+    /// τ ≥ 1.7, links with small q (≤ 0.04 at τ = 4) are unstable at rest; see
+    /// `docs/verification.md` §8.3.
     CliDamped,
 }
 
@@ -531,6 +533,17 @@ impl Lbm {
                 self.f[k * Q + i] = (base + s * d) as Real;
             }
         }
+        // The lagged wall term's stored populations are part of the state: scale them too.
+        if let Some(w) = self.walls.as_mut() {
+            for p in w.prev.iter_mut() {
+                for i in 0..Q {
+                    if p[i] != 0.0 {
+                        let base = W[i] as f64 * rho_bar;
+                        p[i] = (base + s * (p[i] as f64 - base)) as Real;
+                    }
+                }
+            }
+        }
         (sum / (fluid.len() * Q) as f64).sqrt()
     }
 
@@ -548,6 +561,15 @@ impl Lbm {
                 let d = self.f[k * Q + i] as f64 - b;
                 sum += d * d;
                 self.f[k * Q + i] = (b + s * d) as Real;
+            }
+        }
+        if let (Some(w), Some(bw)) = (self.walls.as_mut(), base.walls.as_ref()) {
+            if w.prev.len() == bw.prev.len() {
+                for (p, pb) in w.prev.iter_mut().zip(&bw.prev) {
+                    for i in 0..Q {
+                        p[i] = (pb[i] as f64 + s * (p[i] as f64 - pb[i] as f64)) as Real;
+                    }
+                }
             }
         }
         (sum / (cells.max(1) * Q) as f64).sqrt()

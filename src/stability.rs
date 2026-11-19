@@ -4,7 +4,7 @@
 //! with no force. Every physical mode of a box a few cells wide is damped within a few thousand
 //! steps, so whatever is left after that is the least-damped mode of the discrete operator,
 //! including its boundary rule. The deviation from rest is rescaled after each window (power
-//! iteration), and the growth rate per step of the last window is reported: negative is
+//! iteration), and the mean growth rate per step over the second half of the probe is reported: negative is
 //! stable, positive is a growing mode.
 //!
 //! Each wall of the box sits a fraction q of a link from the centre of the first fluid cell,
@@ -26,9 +26,9 @@ pub struct BoxWalls {
 
 #[derive(Clone, Copy, Debug)]
 pub struct Growth {
-    /// ln(growth) per step over the last window.
+    /// ln(growth) per step, averaged over the second half of the probe.
     pub rate: f64,
-    /// Change of the rate between the last two windows; small means converged.
+    /// Rate over the last quarter minus the rate over the third; small means converged.
     pub drift: f64,
 }
 
@@ -64,7 +64,9 @@ pub fn box_growth(l: usize, q: BoxWalls, walls: Walls, collision: Collision, tau
     let first = lbm.scale_deviation(1.0);
     lbm.scale_deviation(amp / first);
     let window = 500u64;
-    let (mut rate, mut last) = (f64::NAN, f64::NAN);
+    // ln(growth) of every window. Near-equal complex modes make single windows beat, so the
+    // rate is the mean over the second half of the probe, and the drift compares its quarters.
+    let mut logs = Vec::new();
     let mut done = 0;
     while done < steps {
         for _ in 0..window {
@@ -72,10 +74,17 @@ pub fn box_growth(l: usize, q: BoxWalls, walls: Walls, collision: Collision, tau
         }
         done += window;
         let norm = lbm.scale_deviation(1.0);
-        last = rate;
-        rate = (norm / amp).ln() / window as f64;
+        logs.push((norm / amp).ln());
         lbm.scale_deviation(amp / norm);
     }
+    let mean = |s: &[f64]| s.iter().sum::<f64>() / (s.len() as f64 * window as f64);
+    let n = logs.len();
+    let (rate, last) = if n >= 4 {
+        (mean(&logs[n / 2..]), mean(&logs[n / 2..3 * n / 4]))
+    } else {
+        (logs.last().map_or(f64::NAN, |l| l / window as f64), f64::NAN)
+    };
+    let rate_late = if n >= 4 { mean(&logs[3 * n / 4..]) } else { rate };
     if std::env::var_os("NSIM_STAB_DUMP").is_some() {
         // Print δρ, jx, jy, and the populations' checkerboard parity per fluid row.
         for what in 0..3 {
@@ -94,5 +103,5 @@ pub fn box_growth(l: usize, q: BoxWalls, walls: Walls, collision: Collision, tau
             }
         }
     }
-    Growth { rate, drift: rate - last }
+    Growth { rate, drift: rate_late - last }
 }
