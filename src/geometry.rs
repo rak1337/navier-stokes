@@ -368,7 +368,7 @@ pub fn race_car(nose: [f64; 2], length: f64) -> Vec<Part> {
         let m = at(s * 0.088, 0.358);
         v.push(solid(Shape::Ellipse { cx: m[0], cy: m[1], rx: 0.018 * length, ry: 0.0085 * length, angle: s * 0.12 }, Role::Paint));
     }
-    // Livery: a coral sweep over each sidepod, the nose tip, wing flap edges and the rain light.
+    // Livery: a gold sweep over each sidepod, the nose tip, wing flap edges and the rain light.
     for s in [-1.0, 1.0] {
         let band: Vec<(f64, f64)> = vec![(0.066, 0.425), (0.112, 0.45), (0.122, 0.52), (0.104, 0.64), (0.072, 0.74), (0.064, 0.735), (0.094, 0.635), (0.108, 0.525), (0.1, 0.462), (0.06, 0.437)];
         let pts: Vec<[f64; 2]> = band.iter().map(|&(u, w)| at(s * u, w)).collect();

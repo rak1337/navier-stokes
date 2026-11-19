@@ -2,6 +2,17 @@
 
 All notable changes to this project. Versions follow [Semantic Versioning](https://semver.org).
 
+## Unreleased
+
+### Changed
+
+- **New colour scheme: Obsidian & Gold.** The art view, the field views (vorticity, speed,
+  temperature), the GPU studio renderer and particles, the studio UI, the race car livery and the
+  logo now share one palette. It has an obsidian ground (`#0b0a09`), slow flow in pewter steel
+  (`#7d8799`), the free stream in ivory (`#efe6d2`) and fast flow in gold (`#d9a441`), with slate
+  and bronze for the two senses of vorticity. Captions and the guide now say gold and steel
+  instead of coral and teal.
+
 ## 0.2.0 (2026-11-15)
 
 ### Changed

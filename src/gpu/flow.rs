@@ -481,7 +481,7 @@ impl Flow {
             time: l.time,
             tau: l.tau,
             cs2: l.smagorinsky * l.smagorinsky,
-            regularized: l.regularized,
+            regularized: l.collision == crate::lbm::Collision::Regularized,
             local_rho: l.inlet_local_density,
             edges,
             ramp: sim.ramp,

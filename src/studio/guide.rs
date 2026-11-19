@@ -4,7 +4,7 @@
 
 use super::eqs::Eqs;
 use super::worker::{ProbeData, View};
-use super::{CORAL, DIM, TEAL};
+use super::{DIM, GOLD, STEEL};
 use crate::lattice::{CX, CY, Q, W};
 use crate::mathtex::{frac, i, op, row, sp, sub, subsup, sup, t, term, vecn, Node};
 use crate::render::Mode;
@@ -71,7 +71,7 @@ pub struct Guide {
 }
 
 const EQ: f32 = 23.0;
-const WHITE: Color32 = Color32::from_gray(238);
+const WHITE: Color32 = Color32::from_rgb(239, 230, 210);
 
 impl Guide {
     pub fn new() -> Self {
@@ -205,7 +205,7 @@ fn start(ui: &mut egui::Ui, eqs: &mut Eqs, live: &Live, out: &mut Vec<Action>) {
     ];
     for (n, s) in tour {
         ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new(n).strong().color(CORAL));
+            ui.label(RichText::new(n).strong().color(GOLD));
             ui.label(s);
         });
     }
@@ -243,11 +243,11 @@ fn equations(ui: &mut egui::Ui, eqs: &mut Eqs) {
     p(ui, "Vorticity ω measures how fast a parcel spins (twice its angular velocity). Taking the curl of the momentum equation removes the pressure entirely:");
     eqs.centred(ui, "omega", || row(vec![i("ω"), op("="), d(i("v"), i("x")), op("−"), d(i("u"), i("y"))]), EQ, WHITE, "ω = ∂v/∂x − ∂u/∂y");
     eqs.centred(ui, "vorteq", || row(vec![d(i("ω"), i("t")), op("+"), u(), op("·"), t("∇"), i("ω"), op("="), i("ν"), sup(t("∇"), t("2")), i("ω")]), EQ, WHITE, "∂ω/∂t + u·∇ω = ν∇²ω");
-    p(ui, "In 2D, spin is only carried along by the flow and smeared out by viscosity; it is never created inside the fluid. All of it is born at walls, in the thin boundary layers, and then shed into the wake. That is exactly what the Vorticity view shows: coral and teal sheets peel off the body and roll up.");
+    p(ui, "In 2D, spin is only carried along by the flow and smeared out by viscosity; it is never created inside the fluid. All of it is born at walls, in the thin boundary layers, and then shed into the wake. That is exactly what the Vorticity view shows: gold and steel sheets peel off the body and roll up.");
 }
 
 fn each_term(ui: &mut egui::Ui, eqs: &mut Eqs, live: &Live, out: &mut Vec<Action>) {
-    p(ui, "Each term is a different physical effect. The solver never computes them separately, but the studio measures each one on the running field so you can see where it matters. Paint one to colour the flow by it: coral where it pushes the fluid along its motion, teal where it brakes it.");
+    p(ui, "Each term is a different physical effect. The solver never computes them separately, but the studio measures each one on the running field so you can see where it matters. Paint one to colour the flow by it: gold where it pushes the fluid along its motion, steel where it brakes it.");
     let cards: [(u8, &str, fn() -> Node, &str, &str, &str); 6] = [
         (term::DUDT, "local acceleration", || d(u(), i("t")), "∂u/∂t", "How fast the velocity at one fixed point changes. Zero in a steady flow.", "Standing on a bridge watching the river: if the current at your spot pulses, that is ∂u/∂t. In a vortex street it flips sign every half period behind the body."),
         (term::ADVECTION, "advection (inertia)", || row(vec![u(), op("·"), t("∇"), u()]), "u·∇u", "The flow carrying its own momentum from one place to another. It is velocity times velocity: the one nonlinear term, and the source of all the complexity.", "A leaf speeding up as the river narrows. It wraps the wake into vortices, steepens gradients, and passes energy from large eddies to small ones (the cascade)."),
@@ -259,7 +259,7 @@ fn each_term(ui: &mut egui::Ui, eqs: &mut Eqs, live: &Live, out: &mut Vec<Action
     for (id, name, node, fallback, what, example) in cards {
         card(ui, |ui| {
             ui.horizontal(|ui| {
-                eqs.show(ui, &format!("term{id}"), node, 22.0, CORAL, fallback);
+                eqs.show(ui, &format!("term{id}"), node, 22.0, GOLD, fallback);
                 ui.label(RichText::new(name).size(18.0).strong());
             });
             ui.label(what);
@@ -293,7 +293,7 @@ fn numbers(ui: &mut egui::Ui, eqs: &mut Eqs, live: &Live, out: &mut Vec<Action>)
     ];
     for (k, (range, what, re)) in regimes.into_iter().enumerate() {
         trow(ui, k, 96.0, 74.0,
-            |ui| { ui.label(RichText::new(range).monospace().color(CORAL)); },
+            |ui| { ui.label(RichText::new(range).monospace().color(GOLD)); },
             |ui| { ui.add(egui::Label::new(what).wrap()); },
             |ui| {
                 if re.is_finite() {
@@ -320,7 +320,7 @@ fn numbers(ui: &mut egui::Ui, eqs: &mut Eqs, live: &Live, out: &mut Vec<Action>)
                 ui.label(RichText::new(name).strong().size(17.0));
                 eqs.show(ui, &format!("num-{name}"), node, 20.0, WHITE, fallback);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.label(RichText::new(val).monospace().color(CORAL));
+                    ui.label(RichText::new(val).monospace().color(GOLD));
                 });
             });
             ui.label(RichText::new(what).color(DIM));
@@ -424,7 +424,7 @@ fn method(ui: &mut egui::Ui, eqs: &mut Eqs) {
         ] {
             ui.label(RichText::new(case).strong());
             ui.label(RichText::new(what).color(DIM));
-            ui.label(RichText::new(err).monospace().color(TEAL));
+            ui.label(RichText::new(err).monospace().color(STEEL));
             ui.end_row();
         }
     });
@@ -471,7 +471,7 @@ fn one_step(ui: &mut egui::Ui, eqs: &mut Eqs, live: &Live, out: &mut Vec<Action>
             ui.label(RichText::new(weight(k)).monospace().color(DIM));
             ui.label(RichText::new(format!("{:.5}", pr.f[k])).monospace());
             ui.label(RichText::new(format!("{:.5}", pr.feq[k])).monospace());
-            ui.label(RichText::new(format!("{neq:+.1e}")).monospace().color(if neq >= 0.0 { CORAL } else { TEAL }));
+            ui.label(RichText::new(format!("{neq:+.1e}")).monospace().color(if neq >= 0.0 { GOLD } else { STEEL }));
             ui.label(RichText::new(format!("{post:.5}")).monospace());
             ui.end_row();
         }
@@ -507,7 +507,7 @@ fn walls(ui: &mut egui::Ui, eqs: &mut Eqs, live: &Live) {
             trow(ui, n, 150.0, 0.0,
                 |ui| {
                     ui.label(RichText::new(k).strong());
-                    ui.label(RichText::new(v).monospace().color(CORAL));
+                    ui.label(RichText::new(v).monospace().color(GOLD));
                 },
                 |ui| { ui.add(egui::Label::new(RichText::new(why).color(DIM)).wrap()); },
                 |_| {});
@@ -634,12 +634,12 @@ fn colours(ui: &mut egui::Ui, live: &Live, out: &mut Vec<Action>) {
             continue;
         }
         let (name, what) = match m {
-            Mode::Art => ("Art", "Dye released upstream, coloured by speed (teal slow, white at the free stream, coral fast), over a glow of vorticity. The prettiest, and good for seeing the large structures."),
+            Mode::Art => ("Art", "Dye released upstream, coloured by speed (steel slow, ivory at the free stream, gold fast), over a glow of vorticity. The prettiest, and good for seeing the large structures."),
             Mode::Dye => ("Dye", "Concentration of a passive dye carried by the flow, exactly as smoke or ink in a wind tunnel. It shows where fluid came from, not what it is doing now."),
-            Mode::Vorticity => ("Vorticity", "Local spin ω: coral turns anticlockwise, teal clockwise. Shows boundary layers, shear layers and vortex cores most clearly."),
+            Mode::Vorticity => ("Vorticity", "Local spin ω: gold turns anticlockwise, steel clockwise. Shows boundary layers, shear layers and vortex cores most clearly."),
             Mode::Speed => ("Speed", "|u| relative to the free stream. Dark is still, bright is fast."),
             Mode::Pressure => ("Pressure", "p relative to the mean: high in front of bodies, low in vortex cores and over wings."),
-            Mode::Temperature => ("Temperature", "Hot (coral) to cold (blue) in thermal scenarios."),
+            Mode::Temperature => ("Temperature", "Hot (gold) to cold (slate) in thermal scenarios."),
         };
         ui.horizontal_wrapped(|ui| {
             let on = live.view == View::Mode(m);
@@ -667,7 +667,7 @@ fn colours(ui: &mut egui::Ui, live: &Live, out: &mut Vec<Action>) {
         ("MLUPS", "Million lattice-cell updates per second: the solver's speed."),
     ] {
         ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new(w).strong().color(CORAL));
+            ui.label(RichText::new(w).strong().color(GOLD));
             ui.label(d);
         });
     }
@@ -711,7 +711,7 @@ fn mono(ui: &mut egui::Ui, s: &str) {
 fn bullets(ui: &mut egui::Ui, items: &[(&str, &str)]) {
     for (head, body) in items {
         ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new("•").color(CORAL));
+            ui.label(RichText::new("•").color(GOLD));
             ui.label(RichText::new(*head).strong());
             ui.label(*body);
         });
@@ -723,7 +723,7 @@ fn watch(ui: &mut egui::Ui, items: &[&str]) {
     h(ui, "What to watch");
     for s in items {
         ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new("•").color(CORAL));
+            ui.label(RichText::new("•").color(GOLD));
             ui.label(*s);
         });
     }
@@ -736,7 +736,7 @@ fn reference(ui: &mut egui::Ui, s: &str) {
 
 fn card(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
     egui::Frame::default()
-        .fill(Color32::from_rgb(27, 28, 33))
+        .fill(Color32::from_rgb(28, 26, 23))
         .corner_radius(6.0)
         .inner_margin(egui::Margin::symmetric(10, 8))
         .show(ui, |ui| {
@@ -767,7 +767,7 @@ fn d2q9(ui: &mut egui::Ui) {
     }
     for k in 1..Q {
         let dir = vec2(CX[k] as f32, CY[k] as f32);
-        let col = if k <= 4 { CORAL } else { TEAL };
+        let col = if k <= 4 { GOLD } else { STEEL };
         painter.arrow(c, dir * s * 0.92, Stroke::new(2.0_f32, col));
         painter.text(c + dir * s * 1.18, Align2::CENTER_CENTER, format!("{k}"), FontId::proportional(14.0), Color32::from_gray(200));
     }
@@ -775,8 +775,8 @@ fn d2q9(ui: &mut egui::Ui) {
     let x = c.x + s * 1.6 + 10.0;
     let lines = [
         (Color32::from_gray(220), "rest, c₀ = (0, 0)", format!("w = 4/9 = {:.3}", W[0])),
-        (CORAL, "axes, |c| = 1", format!("w = 1/9 = {:.3}", W[1])),
-        (TEAL, "diagonals, |c| = √2", format!("w = 1/36 = {:.4}", W[5])),
+        (GOLD, "axes, |c| = 1", format!("w = 1/9 = {:.3}", W[1])),
+        (STEEL, "diagonals, |c| = √2", format!("w = 1/36 = {:.4}", W[5])),
     ];
     for (k, (col, a, b)) in lines.iter().enumerate() {
         let y = resp.rect.top() + 40.0 + k as f32 * 46.0;

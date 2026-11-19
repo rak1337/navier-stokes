@@ -129,7 +129,7 @@ with a GCI of 0.26%. The documentation also reports the open results:
 * At a fixed grid the drag error depends on the relaxation time, as expected for single-relaxation
   walls.
 
-![Vortex street behind a cylinder computed with `nsim run cylinder`.](cylinder.png)
+![Vortex street behind a cylinder computed with `nsim run cylinder --detail 1.5`.](cylinder.png)
 
 # Research impact statement
 

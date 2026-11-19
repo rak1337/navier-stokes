@@ -1,8 +1,8 @@
 //! Field → RGB rendering.
 //!
 //! The default `dye` view follows the look of the reference clip: dye released at the inlet is
-//! coloured by local speed relative to the free stream (teal = slower, white ≈ free stream,
-//! coral = faster) over a dark background faintly tinted by vorticity.
+//! coloured by local speed relative to the free stream (steel = slower, ivory ≈ free stream,
+//! gold = faster) over an obsidian background faintly tinted by vorticity.
 
 use crate::diagnostics::vorticity;
 use crate::sim::Sim;
@@ -47,33 +47,35 @@ impl FromStr for Mode {
 
 type Rgb = [f32; 3];
 
-const BG: Rgb = [0.043, 0.063, 0.094];
-const TEAL: Rgb = [0.15, 0.66, 0.65];
-const WHITE: Rgb = [0.95, 0.96, 0.96];
-const CORAL: Rgb = [1.0, 0.44, 0.35];
-const SOLID: Rgb = [0.80, 0.82, 0.85];
+// Obsidian & Gold.
+
+const BG: Rgb = [0.043, 0.039, 0.035];
+const STEEL: Rgb = [0.49, 0.53, 0.60];
+const IVORY: Rgb = [0.94, 0.90, 0.82];
+const GOLD: Rgb = [0.85, 0.64, 0.25];
+const SOLID: Rgb = [0.80, 0.78, 0.74];
 
 fn mix(a: Rgb, b: Rgb, t: f32) -> Rgb {
     let t = t.clamp(0.0, 1.0);
     [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
 }
 
-/// t ∈ [−1, 1]: teal ← white → coral.
+/// t ∈ [−1, 1]: steel ← ivory → gold.
 fn diverging(t: f32) -> Rgb {
     if t < 0.0 {
-        mix(WHITE, TEAL, -t)
+        mix(IVORY, STEEL, -t)
     } else {
-        mix(WHITE, CORAL, t)
+        mix(IVORY, GOLD, t)
     }
 }
 
-/// t ∈ [−1, 1]: teal ← dark → coral (for signed fields on a dark background).
+/// t ∈ [−1, 1]: steel ← dark → gold (for signed fields on a dark background).
 fn diverging_dark(t: f32) -> Rgb {
     let a = t.abs().powf(0.75);
     if t < 0.0 {
-        mix(BG, TEAL, a)
+        mix(BG, STEEL, a)
     } else {
-        mix(BG, CORAL, a)
+        mix(BG, GOLD, a)
     }
 }
 
@@ -83,13 +85,14 @@ fn ramp(stops: &[Rgb], t: f32) -> Rgb {
     mix(stops[i], stops[i + 1], t - i as f32)
 }
 
-const SPEED: [Rgb; 5] = [BG, [0.10, 0.22, 0.40], TEAL, WHITE, CORAL];
+const SPEED: [Rgb; 5] = [BG, [0.12, 0.16, 0.22], STEEL, IVORY, GOLD];
+/// Cold to hot: obsidian, slate, bronze, gold, ivory.
 const HEAT: [Rgb; 5] = [
-    [0.0, 0.0, 0.016],
-    [0.34, 0.06, 0.43],
-    [0.74, 0.22, 0.33],
-    [0.98, 0.56, 0.035],
-    [0.99, 1.0, 0.64],
+    [0.02, 0.02, 0.02],
+    [0.12, 0.16, 0.24],
+    [0.45, 0.27, 0.10],
+    [0.85, 0.64, 0.25],
+    [0.98, 0.95, 0.86],
 ];
 
 /// Stateful renderer: keeps a smoothed vorticity scale so animations don't flicker.

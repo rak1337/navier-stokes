@@ -2,9 +2,9 @@
 //! obstacles, and the governing equations typeset above the flow.
 //!
 //! Everything is drawn with anti-aliased vectors (tiny-skia) at any pixel scale, so the
-//! picture stays sharp even when the grid is coarse. Colours follow a dark editorial palette:
-//! teal for flow slower than the free stream (and clockwise vorticity), white at free-stream
-//! speed, coral for faster flow (and anticlockwise vorticity).
+//! picture stays sharp even when the grid is coarse. Colours follow the Obsidian & Gold palette:
+//! pewter for flow slower than the free stream (and slate for clockwise vorticity), ivory at
+//! free-stream speed, gold for faster flow (and bronze for anticlockwise vorticity).
 
 use crate::diagnostics::vorticity;
 use crate::geometry::Shape;
@@ -17,15 +17,20 @@ use tiny_skia::{
     Transform,
 };
 
-const BG: [u8; 3] = [18, 18, 19];
-const TEAL_BLOB: [f32; 3] = [40.0, 108.0, 100.0];
-const RED_BLOB: [f32; 3] = [140.0, 58.0, 44.0];
-const SOLID: [u8; 3] = [76, 76, 81];
-const LINE_SLOW: [f32; 3] = [86.0, 206.0, 186.0];
-const LINE_MID: [f32; 3] = [236.0, 236.0, 236.0];
-const LINE_FAST: [f32; 3] = [236.0, 110.0, 88.0];
+// Obsidian & Gold.
 
-/// Speed relative to the free stream that maps to the full teal or coral line colour.
+const BG: [u8; 3] = [11, 10, 9];
+const SLATE_BLOB: [f32; 3] = [30.0, 42.0, 56.0];
+const BRONZE_BLOB: [f32; 3] = [61.0, 44.0, 18.0];
+const SOLID: [u8; 3] = [42, 39, 36];
+const LINE_SLOW: [f32; 3] = [125.0, 135.0, 153.0];
+const LINE_MID: [f32; 3] = [239.0, 230.0, 210.0];
+const LINE_FAST: [f32; 3] = [217.0, 164.0, 65.0];
+const TEXT: u32 = 0xefe6d2;
+const TEXT_HI: u32 = 0xd9a441;
+const TEXT_DIM: u32 = 0x857c6c;
+
+/// Speed relative to the free stream that maps to the full pewter or gold line colour.
 const SPEED_SPAN: f32 = 0.35;
 const COLOUR_BUCKETS: usize = 24;
 const FADE_BUCKETS: usize = 4;
@@ -43,7 +48,7 @@ fn lerp3(a: [f32; 3], b: [f32; 3], t: f32) -> [f32; 3] {
     [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
 }
 
-/// Line colour for t ∈ [−1, 1]: teal (slow) ← white → coral (fast).
+/// Line colour for t ∈ [−1, 1]: pewter (slow) ← ivory → gold (fast).
 pub fn speed_colour(t: f32) -> [f32; 3] {
     if t < 0.0 {
         lerp3(LINE_MID, LINE_SLOW, -t)
@@ -70,7 +75,7 @@ pub struct Art {
     pub vortices: bool,
     pub highlight: Highlight,
     /// A signed field (one value per cell) drawn in place of vorticity, with its own scale:
-    /// coral where positive, teal where negative.
+    /// bronze where positive, slate where negative.
     pub field: Option<Vec<Real>>,
     /// Hit boxes of the equation terms in the last header, in output pixels.
     pub term_boxes: Vec<(u8, Rect)>,
@@ -191,7 +196,7 @@ impl Art {
                     } else if let Some(v) = &wv {
                         let s = v[k] as f32 / ws;
                         let a = smoothstep(0.1, 0.9, s.abs()) * 0.95;
-                        let c = lerp3([BG[0] as f32, BG[1] as f32, BG[2] as f32], if s < 0.0 { TEAL_BLOB } else { RED_BLOB }, a);
+                        let c = lerp3([BG[0] as f32, BG[1] as f32, BG[2] as f32], if s < 0.0 { SLATE_BLOB } else { BRONZE_BLOB }, a);
                         [c[0] as u8, c[1] as u8, c[2] as u8]
                     } else {
                         BG
@@ -276,14 +281,14 @@ impl Art {
             let mut hp = Pixmap::new(w as u32, hh as u32).expect("header size");
             let ts = Typesetter { fonts, em };
             let mut boxes = Vec::new();
-            let fg = hex(0xececec);
-            let hi = self.highlight.map(|id| (id, hex(0xf07a5c)));
+            let fg = hex(TEXT);
+            let hi = self.highlight.map(|id| (id, hex(TEXT_HI)));
             let cx = w as f32 / 2.0;
             ts.draw_centered(&mut hp, &mathtex::navier_stokes(), cx, 3.77 * em, fg, hi, &mut boxes);
             ts.draw_centered(&mut hp, &mathtex::continuity(), cx, 5.38 * em, fg, hi, &mut boxes);
             let small = Typesetter { fonts, em: 0.78 * em };
             let re_line = reynolds_line(sim.reynolds());
-            small.draw_centered(&mut hp, &re_line, cx, 6.3 * em, hex(0x8a8a8f), None, &mut Vec::new());
+            small.draw_centered(&mut hp, &re_line, cx, 6.3 * em, hex(TEXT_DIM), None, &mut Vec::new());
             self.header_cache = Some((key, hp, boxes));
         }
         let (_, hp, boxes) = self.header_cache.as_ref().unwrap();

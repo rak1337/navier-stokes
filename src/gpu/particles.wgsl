@@ -129,10 +129,10 @@ struct VOut {
 };
 
 fn palette(s: f32) -> vec3<f32> {
-    // Deep blue -> cyan -> white-gold with speed.
-    let a = vec3<f32>(0.10, 0.22, 0.85);
-    let b = vec3<f32>(0.20, 0.85, 1.00);
-    let c = vec3<f32>(1.00, 0.92, 0.70);
+    // Obsidian & Gold: steel -> ivory -> gold with speed.
+    let a = vec3<f32>(0.40, 0.45, 0.54);
+    let b = vec3<f32>(0.94, 0.90, 0.82);
+    let c = vec3<f32>(0.95, 0.68, 0.22);
     if (s < 0.5) { return mix(a, b, s * 2.0); }
     return mix(b, c, s * 2.0 - 1.0);
 }
