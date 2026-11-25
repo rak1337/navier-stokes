@@ -51,7 +51,7 @@ struct StudyArgs {
     /// Taylor–Green grid sizes.
     #[arg(long, value_delimiter = ',', default_value = "16,32,64,128,256")]
     n: Vec<usize>,
-    /// Wall models: staircase, bouzidi, cli (Ginzburg central linear interpolation), cli-damped (CLI with min(¼, 2q) of the halfway term taken from the previous step, stable with flow), both (staircase and bouzidi) or all.
+    /// Wall models: staircase, bouzidi, cli (Ginzburg central linear interpolation), cli-damped (CLI with min(¼, 2q, 1 − q) of the halfway term taken from the previous step, capped near τ = ½ on q > ½ links, stable with flow), mguli, mgdli and mgli (Ginzburg's corrected linear interpolations, the last switching from MGULI to MGDLI at q = ½; for comparison), both (staircase and bouzidi) or all.
     #[arg(long, default_value = "both")]
     walls: String,
     /// Mean inflow Ū at the smallest diameter (peak inflow is 1.5 Ū).
@@ -240,6 +240,9 @@ fn study(a: StudyArgs) -> Result<(), String> {
         "bouzidi" => vec![Walls::Bouzidi],
         "cli" => vec![Walls::Cli],
         "cli-damped" => vec![Walls::CliDamped],
+        "mguli" => vec![Walls::Mguli],
+        "mgdli" => vec![Walls::Mgdli],
+        "mgli" => vec![Walls::Mgli],
         "both" => vec![Walls::Staircase, Walls::Bouzidi],
         "all" => vec![Walls::Staircase, Walls::Bouzidi, Walls::Cli, Walls::CliDamped],
         w => return Err(format!("unknown wall model {w}")),
@@ -350,6 +353,7 @@ fn study(a: StudyArgs) -> Result<(), String> {
         }
         "mms" => {
             let periodic = std::env::var_os("NSIM_MMS_PERIODIC").is_some();
+            let couette = std::env::var_os("NSIM_MMS_COUETTE").is_some();
             let max_steps: u64 = std::env::var("NSIM_MMS_MAX_STEPS").ok().and_then(|s| s.parse().ok()).unwrap_or(4_000_000);
             let tol = if std::mem::size_of::<navier_stokes::Real>() == 8 { if periodic { 1e-9 } else { 1e-11 } } else { 1e-6 };
             println!("walls,collision,n,tau,re,u_max,steps,l2,linf,rho_dev,residual,seconds");
@@ -358,6 +362,8 @@ fn study(a: StudyArgs) -> Result<(), String> {
                     for &n in &a.n {
                         let p = if periodic {
                             navier_stokes::mms::periodic(n, collision, tau, a.re, tol, max_steps)
+                        } else if couette {
+                            navier_stokes::mms::couette(n, w, collision, tau, a.re, tol, max_steps)
                         } else {
                             navier_stokes::mms::annulus(n, w, collision, tau, a.re, tol, max_steps)
                         };

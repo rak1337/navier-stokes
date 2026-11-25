@@ -21,23 +21,39 @@ All notable changes to this project. Versions follow [Semantic Versioning](https
   `docs/verification.md` §8.
 - **TRT collision** (`--collision trt`, Λ = 3/16) and two new curved-wall rules. `--walls cli`
   is Ginzburg's central linear interpolation, whose steady solution does not depend on τ at fixed
-  Λ. `--walls cli-damped` takes a fraction β = min(¼, 2q) of the halfway term from the previous
-  step, where q is the link's wall distance. It has the
+  Λ. `--walls cli-damped` takes a fraction β = min(¼, 2q, 1 − q) of the halfway term from the
+  previous step, where q is the link's wall distance, and for q > ½ also at most
+  8(τ − ½)/(2q − 1). It has the
   same steady solution as CLI, but it damps the staggered-momentum mode (the staggered invariant
   of Ginzburg et al. 2008, §5.4) that plain CLI amplifies once the fluid moves (+5.7e-6 per step
   at Re 5, growing as u²). Where the paper's full delay diverges (τ ≤ 0.6) or settles on a wrong
   state (τ = 2), the quarter lag converges to CLI's solution. A fixed β = ¼ is unstable at rest
   on wall links with q ≤ 0.005–0.04 at τ ≥ 1.7; capping β at 2q removes that in every rest case
-  tried up to τ = 32, without changing the steady solution or the throughput. It stays marginal
-  at τ = 0.505 for q ≥ 0.99 (`docs/verification.md` §8.3). `NSIM_CLI_LAG` and
-  `NSIM_CLI_LAG_SLOPE` override β and the slope for studies. On the 2D-2 cylinder it matches
-  plain CLI to 0.1% and, at τ = 0.5045, cuts the period-2 lift ripple from 4.3e-2 to 4.5e-3 (`NSIM_2D2_RIPPLE=1`
-  prints it).
+  tried up to τ = 32, without changing the steady solution or the throughput. The 1 − q cap keeps
+  β inside the all-frequency free-streaming bound 4·min(q, 1 − q)/(1 + 2q); the viscous cap,
+  which binds only for τ < 0.5156, keeps narrow-gap sound modes damped as τ → ½. With both,
+  336 channel cases at rest (widths 2–24, τ = 0.5001–0.52, q = 0.55–0.999) are damped, where
+  min(¼, 2q) grew at q ≥ 0.9, τ = 0.505 (`docs/verification.md` §8.7). `NSIM_CLI_LAG`,
+  `NSIM_CLI_LAG_SLOPE`, `NSIM_CLI_LAG_TOP` and `NSIM_CLI_LAG_VISC` override β, the slope and
+  the two caps for studies. On the 2D-2 cylinder it matches plain CLI to 0.1% and, at
+  τ = 0.5045, cuts the period-2 lift ripple from 4.3e-2 to 5.3e-3 (`NSIM_2D2_RIPPLE=1` prints it).
+- **Ginzburg's MGULI and MGDLI walls, for comparison** (`--walls mguli|mgdli|mgli`; `mgli` splits
+  at q = ½). They share CLI's steady state; each is unstable at rest on the other side of
+  q = ½, and the split leaves q = ½ neutral (`docs/verification.md` §8.6). `NSIM_CLI_NB_LAG`
+  applies the LI+ neighbour-term lag to CLI.
+- **Moving walls.** `Lbm::set_wall_velocity` sets a wall velocity on every cut link, with each
+  rule's own coefficient. `NSIM_MMS_COUETTE=1` runs circular Couette flow in the annulus, and
+  `NSIM_2D2_ROTATE=α` turns the 2D-2 cylinder at αŪ. `NSIM_2D2_BODY=naca:0012:20` replaces the
+  cylinder by a NACA four-digit aerofoil at an angle of attack (`docs/verification.md` §8.8).
+  The test `rotating_wall_couette_flow` checks damped CLI, Bouzidi and MGLI on the Couette flow.
 - `nsim study stability` reports the mean growth rate over the second half of the probe, not the
   last window, and rescales the lagged wall history with the populations. The last-window rate
   had reported a slow transient as a growing plain-CLI mode at rest.
 
 ### Changed
+
+- The JOSS software paper moved to `paper/joss/`; `paper/paper.md` is now the methods paper on
+  damped CLI.
 
 - **2D-2 peak lift is no longer an open item.** `docs/verification.md` now quotes the converged
   finite-element series on the benchmark's FEATFLOW page (C_l,max = 0.9859–0.9860 on levels 5–6).

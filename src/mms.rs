@@ -133,7 +133,34 @@ pub fn annulus(n: usize, walls: Walls, collision: Collision, tau: f64, re: f64, 
         let r = ((x - c).powi(2) + (y - c).powi(2)).sqrt();
         r < r1 || r > r2
     };
-    solve(n, &field, g, c, vmax, Some(inside), walls, collision, tau, re, tol, max_steps)
+    solve(n, &field, g, c, vmax, Some(inside), false, walls, collision, tau, re, tol, max_steps)
+}
+
+/// Circular Couette flow in the annulus of [`annulus`], with the inner wall rotating and the
+/// outer wall at rest: u_θ = A r + B/r, the exact steady solution, with ψ = −(A r²/2 + B ln r).
+/// Unlike [`annulus`], the velocity at the inner wall is not zero, so this checks the
+/// moving-wall term of each interpolated rule ([`Lbm::set_wall_velocity`]). With p = 0 the
+/// force is the centripetal −u_θ²/r r̂, since ∇²u = 0. The Reynolds number uses the inner wall
+/// speed and the gap.
+pub fn couette(n: usize, walls: Walls, collision: Collision, tau: f64, re: f64, tol: f64, max_steps: u64) -> MmsPoint {
+    let nf = n as f64;
+    let (c, r1, r2) = (0.5 * nf, R1 * nf, R2 * nf);
+    let g = r2 - r1;
+    let (a1, a2) = (r1 / g, r2 / g);
+    // u_θ(a1) = 1 and u_θ(a2) = 0.
+    let a = a1 / (a1 * a1 - a2 * a2);
+    let b = -a * a2 * a2;
+    let field = Field {
+        psi: move |x: f64, y: f64| {
+            let r2_ = x * x + y * y;
+            -(0.5 * a * r2_ + 0.5 * b * r2_.ln())
+        },
+    };
+    let inside = move |x: f64, y: f64| {
+        let r = ((x - c).powi(2) + (y - c).powi(2)).sqrt();
+        r < r1 || r > r2
+    };
+    solve(n, &field, g, c, 1.0, Some(inside), true, walls, collision, tau, re, tol, max_steps)
 }
 
 /// A wall-free check of the forcing alone: ψ = sin ξ sin η (1 + 0.3 cos ξ) on a periodic n × n
@@ -148,11 +175,12 @@ pub fn periodic(n: usize, collision: Collision, tau: f64, re: f64, tol: f64, max
         }
     }
     let g = n as f64 / std::f64::consts::TAU;
-    solve(n, &field, g, 0.0, vmax, None::<fn(f64, f64) -> bool>, Walls::Staircase, collision, tau, re, tol, max_steps)
+    solve(n, &field, g, 0.0, vmax, None::<fn(f64, f64) -> bool>, false, Walls::Staircase, collision, tau, re, tol, max_steps)
 }
 
 /// Shared driver: the flow is `field` in coordinates ξ = (x − c)/g, with peak speed `vmax` at
-/// unit amplitude. `inside` marks solid points; `None` is a fully periodic box.
+/// unit amplitude. `inside` marks solid points; `None` is a fully periodic box. With `moving`,
+/// the curved walls move with the exact field where each link crosses them.
 #[allow(clippy::too_many_arguments)]
 fn solve<P: Fn(f64, f64) -> f64>(
     n: usize,
@@ -161,6 +189,7 @@ fn solve<P: Fn(f64, f64) -> f64>(
     c: f64,
     vmax: f64,
     inside: Option<impl Fn(f64, f64) -> bool + Sync + Copy>,
+    moving: bool,
     walls: Walls,
     collision: Collision,
     tau: f64,
@@ -201,6 +230,12 @@ fn solve<P: Fn(f64, f64) -> f64>(
         l.set_curved_walls(inside);
         l.set_wall_scheme(walls.scheme());
         l.apply_cli_lag_env();
+        if moving {
+            l.set_wall_velocity(|x, y| {
+                let v = field.vel((x - c) / g, (y - c) / g);
+                (amp * v[0], amp * v[1])
+            });
+        }
     }
     l.force_field = Some(force);
     l.init(|x, y| {

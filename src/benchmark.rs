@@ -33,6 +33,12 @@ pub enum Walls {
     Cli,
     /// CLI with a lagged halfway term: the same steady state, stable with flow.
     CliDamped,
+    /// Ginzburg's MGULI: CLI's steady state without its staggered invariant (comparison only).
+    Mguli,
+    /// Ginzburg's MGDLI: single-node, CLI's steady state (comparison only).
+    Mgdli,
+    /// MGULI for q < ½, MGDLI for q ≥ ½ (comparison only).
+    Mgli,
 }
 
 impl Walls {
@@ -41,6 +47,9 @@ impl Walls {
         match self {
             Walls::Cli => crate::lbm::WallScheme::Cli,
             Walls::CliDamped => crate::lbm::WallScheme::CliDamped,
+            Walls::Mguli => crate::lbm::WallScheme::Mguli,
+            Walls::Mgdli => crate::lbm::WallScheme::Mgdli,
+            Walls::Mgli => crate::lbm::WallScheme::Mgli,
             _ => crate::lbm::WallScheme::Bouzidi,
         }
     }
@@ -51,6 +60,9 @@ impl Walls {
             Walls::Bouzidi => "bouzidi",
             Walls::Cli => "cli",
             Walls::CliDamped => "cli-damped",
+            Walls::Mguli => "mguli",
+            Walls::Mgdli => "mgdli",
+            Walls::Mgli => "mgli",
         }
     }
 }
@@ -161,12 +173,30 @@ pub fn setup(c: &Case) -> Sim {
         }
     }
     let (cx, cy) = cylinder_centre(c);
-    s.set_parts(vec![Part::body(Shape::Circle { cx, cy, r: 0.5 * d })]);
+    // NSIM_2D2_BODY=naca:<code>:<aoa°> swaps the cylinder for a NACA 4-digit section of chord
+    // 2D with its quarter-chord at the cylinder centre, for the second-geometry wall study. The
+    // force coefficients are still normalised by D; the cylinder's reference values do not apply.
+    let body = match std::env::var("NSIM_2D2_BODY").ok() {
+        Some(v) => {
+            let f: Vec<&str> = v.split(':').collect();
+            assert!(f.len() == 3 && f[0] == "naca", "NSIM_2D2_BODY must be naca:<code>:<aoa°>");
+            Shape::naca4(f[1], 2.0 * d, cx, cy, f[2].parse().expect("angle of attack")).expect("NACA code")
+        }
+        None => Shape::Circle { cx, cy, r: 0.5 * d },
+    };
+    s.set_parts(vec![Part::body(body.clone())]);
     if c.walls != Walls::Staircase {
-        let r2 = 0.25 * d * d;
-        s.lbm.set_curved_walls(move |x, y| (x - cx).powi(2) + (y - cy).powi(2) <= r2);
+        s.lbm.set_curved_walls(move |x, y| body.contains(x, y));
         s.lbm.set_wall_scheme(c.walls.scheme());
         s.lbm.apply_cli_lag_env();
+        // Optional rigid rotation of the cylinder, for the moving-wall study: the surface speed
+        // is NSIM_2D2_ROTATE · Ū, counter-clockwise for positive values. The force keeps no
+        // moving-wall correction, so only the flow (lift, ripple, Strouhal number) is compared.
+        if let Some(a) = std::env::var("NSIM_2D2_ROTATE").ok().and_then(|v| v.parse::<f64>().ok()) {
+            let om = a * c.u_mean / (0.5 * d);
+            assert!(om * 0.5 * d <= 0.1 + 1e-12, "surface speed must stay at or below 0.1");
+            s.lbm.set_wall_velocity(move |x, y| (-om * (y - cy), om * (x - cx)));
+        }
     }
     // The inlet (which reflects sound) and the pressure outlet form a quarter-wave organ pipe
     // with period 4·L/c_s = 4√3·nx steps. A ramp shorter than that rings the pipe, and the

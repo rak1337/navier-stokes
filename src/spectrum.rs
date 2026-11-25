@@ -198,11 +198,53 @@ mod tests {
         assert!((rate - g.rate).abs() < 1e-4, "spectrum {rate:.6e}, probe {:.6e}", g.rate);
     }
 
+    /// MGULI, MGDLI and their split share CLI's steady state: the same planar Poiseuille
+    /// populations to the solver tolerance.
+    #[test]
+    #[cfg_attr(not(feature = "f64"), ignore = "needs the 64-bit build")]
+    fn mgli_family_has_cli_steady_state() {
+        let c = Collision::Trt { magic: 3.0 / 16.0 };
+        for (q, tau) in [(0.2, 0.8), (0.3, 1.4), (0.7, 0.8)] {
+            let run = |w: Walls| {
+                let mut l = channel_lbm(8, q, w, c, tau);
+                drive_poiseuille(&mut l, channel_height(8, q), 0.05);
+                l.ux.iter().zip(&l.uy).map(|(&a, &b)| (a as f64, b as f64)).collect::<Vec<_>>()
+            };
+            let cli = run(Walls::Cli);
+            for w in [Walls::Mguli, Walls::Mgdli, Walls::Mgli] {
+                let d = run(w).iter().zip(&cli).fold(0.0f64, |m, (a, b)| m.max((a.1 - b.1).abs()).max((a.0 - b.0).abs()));
+                assert!(d < 1e-10, "{w:?} q={q} tau={tau}: max |Δu| = {d:e}");
+            }
+        }
+    }
+
+    /// The split MGLI damps the staggered mode at rest, where plain CLI leaves it neutral.
+    #[test]
+    #[cfg_attr(not(feature = "f64"), ignore = "needs the 64-bit build")]
+    fn mgli_damps_staggered_mode_at_rest() {
+        for q in [0.1, 0.3, 0.7, 0.9] {
+            let r = channel_spectrum(6, q, Walls::Mgli, Collision::Trt { magic: 3.0 / 16.0 }, 0.8, 0.0);
+            assert!(r.lead.abs() < 1.0 - 1e-4, "q={q}: {:?}", r.lead);
+        }
+    }
+
     /// Plain CLI at rest leaves the staggered mode neutral: λ = −1 to rounding.
     #[test]
     #[cfg_attr(not(feature = "f64"), ignore = "needs the 64-bit build")]
     fn cli_at_rest_has_neutral_staggered_mode() {
         let r = channel_spectrum(6, 0.3, Walls::Cli, Collision::Trt { magic: 3.0 / 16.0 }, 0.8, 0.0);
         assert!((r.lead.abs() - 1.0).abs() < 1e-8, "{:?}", r.lead);
+    }
+
+    /// The default damped-CLI lag keeps the narrow-gap acoustic modes damped near τ = ½ on
+    /// links with q > ½, where the uncapped lag min(¼, 2q) makes them grow.
+    #[test]
+    #[cfg_attr(not(feature = "f64"), ignore = "needs the 64-bit build")]
+    fn damped_cli_gap_modes_stay_damped_near_half() {
+        let c = Collision::Trt { magic: 3.0 / 16.0 };
+        for (w, q, tau) in [(3, 0.8, 0.502), (4, 0.9, 0.505), (4, 0.99, 0.5005), (8, 0.99, 0.505)] {
+            let r = channel_spectrum(w, q, Walls::CliDamped, c, tau, 0.0);
+            assert!(r.lead.abs() < 1.0, "width {w}, q={q}, tau={tau}: {:?}", r.lead);
+        }
     }
 }

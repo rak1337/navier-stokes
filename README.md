@@ -376,7 +376,7 @@ flowchart LR
 | `tests/` | `validation.rs` (benchmarks), `gpu.rs` (GPU against CPU), `knobs.rs` (studio settings) |
 | `docs/` | Theory, verification, reading list, images, logo |
 | `.github/workflows/ci.yml` | CI: tests on macOS and Linux, fast validation |
-| `paper/` | JOSS paper draft |
+| `paper/` | Methods paper on the damped CLI wall rule (`paper/paper.md`) and the JOSS software paper draft (`paper/joss/`) |
 
 ## Contributing
 

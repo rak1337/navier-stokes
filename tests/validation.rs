@@ -75,3 +75,16 @@ fn damped_cli_annulus_error_is_independent_of_tau() {
     assert!(damped < 2e-3, "damped CLI L2 changes by {damped:.1e} between tau 0.55 and 0.65");
     assert!(bouzidi > 5e-2, "Bouzidi L2 changes by only {bouzidi:.1e}; the test no longer discriminates");
 }
+
+/// Circular Couette flow with the inner wall rotating: the moving-wall term of each
+/// interpolated rule. Without it the fluid stays at rest and the error is of order 1.
+#[test]
+fn rotating_wall_couette_flow() {
+    use navier_stokes::benchmark::Walls;
+    use navier_stokes::lbm::Collision;
+    let trt = Collision::Trt { magic: 3.0 / 16.0 };
+    for walls in [Walls::CliDamped, Walls::Bouzidi, Walls::Mgli] {
+        let p = navier_stokes::mms::couette(64, walls, trt, 0.8, 5.0, 0.0, 30_000);
+        assert!(p.l2 < 3e-3, "{walls:?}: Couette L2 {:.3e}", p.l2);
+    }
+}

@@ -1,12 +1,5 @@
 ---
-title: 'navier-stokes: a verified two-dimensional lattice Boltzmann solver for teaching and studying incompressible flow'
-tags:
-  - Rust
-  - computational fluid dynamics
-  - lattice Boltzmann method
-  - Navier–Stokes equations
-  - verification
-  - large-eddy simulation
+title: 'A lagged halfway term makes central linear interpolation walls stable with flow in the two-relaxation-time lattice Boltzmann method'
 authors:
   - name: Rakshak
     orcid: 0000-0000-0000-0000   # TODO(author): ORCID iD, or remove this line
@@ -14,145 +7,336 @@ authors:
 affiliations:
   - name: AFFILIATION            # TODO(author): institution, city, country (or "Independent researcher")
     index: 1
-date: 14 November 2026           # TODO(author): set to the submission date
+date: 26 November 2026           # TODO(author): set to the submission date
 bibliography: paper.bib
 ---
 
-# Summary
+# Abstract
 
-Fluids such as air and water obey the Navier–Stokes equations, which balance the inertia of a
-moving fluid against pressure, viscosity and external forces. `navier-stokes` is a Rust library and
-command-line program (`nsim`) that solves these equations in two dimensions for incompressible
-flow with the lattice Boltzmann method (LBM) [@Kruger2017]. It simulates flow past bodies such as
-cylinders and aerofoils, flows in cavities and channels, and buoyant convection.
-It also carries a passive dye or temperature field. Results are written as images, video and
-CSV force histories. An interactive application steps the flow on the GPU and shows each term of
-the equations on the running field.
+Central linear interpolation (CLI) is the curved-wall rule of the two-relaxation-time (TRT)
+lattice Boltzmann method whose steady solution does not depend on the relaxation time at fixed
+magic parameter [@Ginzburg2003; @Ginzburg2008]. It supports a neutral staggered-momentum
+solution at rest [@Ginzburg2008]. We show that with flow past a curved wall this mode grows, at
+a rate proportional to the square of the flow speed, so that a manufactured-solution test never
+converges and diverges at τ = 2. We remove the mode by taking a fraction β of the halfway
+bounce-back term from the previous time step. The change vanishes at a steady state, so CLI's
+steady solution and its τ-independence are kept exactly, and it costs one stored value per wall
+link. A free-streaming reflection analysis gives the exact condition β ≤ 4·min(q, 1 − q)/(1 + 2q)
+for a wall link at cut fraction q, which explains an instability of every fixed β at small q and
+large τ. Near τ = ½ a narrow-gap acoustic mode sets a second, viscous limit
+β ≲ 11.6 (τ − ½)/(2q − 1) on links with q > ½, found from exact spectra. The default lag
+β = min(¼, 2q, 1 − q, 8(τ − ½)/(2q − 1)) is damped at every rest configuration tested, from
+τ = 0.5001 to 32, and on a manufactured curved-wall flow, a rotating-wall Couette flow, the
+unsteady cylinder benchmark 2D-2, a rotating cylinder and an aerofoil at 20° incidence. It is
+compared with the prior remedies: the full one-step delay, which diverges at τ ≤ 0.6, and the
+corrected interpolations MGULI and MGDLI, each of which is unstable on one side of q = ½.
 
-The package is built around checking its own answers. `nsim validate` compares the solver with
-exact solutions and published benchmarks. `nsim study` refines the grid in steps, reports the
-observed order of accuracy, a Richardson-extrapolated value and a grid convergence index (GCI)
-[@Roache1994], and writes the tables as CSV and Markdown. The repository documents the
-derivation of the method step by step (`docs/theory.md`), the evidence that the implementation
-is correct, including the results that are not yet satisfactory (`docs/verification.md`), and a
-reading path through the primary literature (`docs/reading.md`).
+# 1. Introduction
 
-# Statement of need
+Interpolated bounce-back rules place a no-slip wall at its true position between lattice nodes.
+For a wall link from fluid node x_f along c_i, cut at a fraction q of the link, the two most
+common are the two-branch linear rule of @Bouzidi2001 and the central linear interpolation (CLI)
+of @Ginzburg2003. With the TRT collision at fixed magic parameter Λ, the bulk solution depends
+on the relaxation time τ only through Λ, and CLI is the linear rule that keeps that property at
+the wall [@Ginzburg2008]. The Bouzidi rule does not: on the curved-wall test of §3 its error
+changes by a factor of five between τ = 0.52 and 2, while CLI's changes by 5%.
 
-Students and researchers who learn the lattice Boltzmann method usually meet it in one of two
-forms. One is a short teaching script that runs a single case and gives no evidence of its own
-accuracy. The other is a large production framework whose verification is spread across papers
-and test suites. `navier-stokes` sits between the two. The solver core (lattice, kernel, boundaries and diagnostics) is about
-1,000 lines of Rust, and every modelling choice in it can be traced to a derivation in the documentation
-and to a check that can be run.
+CLI has a known weakness. @Ginzburg2008 [§5.4] show that halfway bounce-back, CLI and the
+multireflection rule MR1 satisfy their closure relations exactly and so support a staggered
+solution, a period-2 momentum j ∝ (−1)^(x+t) that nothing in the scheme damps. They remove it by
+a full one-step delay of the halfway term and recommend the corrected rules MGULI and MGDLI,
+which do not support it. @Ginzburg2023 restate the staggered invariants for the LI+ family and
+note that CLI and MR1 "may not converge" at intermediate Reynolds numbers, suggesting the
+staggered solutions as a cause. Single-node schemes take values from the previous step for
+locality [@ZhaoYong2017; @Marson2021], and @Zhao2026 proves rest-state stability of TRT with
+reversible walls, which excludes interpolated rules.
 
-The intended users are:
+This paper makes four contributions.
 
-1. Students and teachers of computational fluid dynamics who want to see how a discrete kinetic
-   model recovers the Navier–Stokes equations, and how a convergence study is done and read.
-2. Researchers who need a small, documented 2D reference implementation for testing a boundary
-   condition, a collision model or a forcing scheme against a known benchmark before porting the
-   idea to a larger code.
+1. It measures the staggered mode under plain CLI with flow: on a curved wall it grows, at a rate
+   ∝ u², and its exact linear spectrum shows a single eigenvalue near −1 (§3).
+2. It proposes a partial lag β on the halfway term alone, which keeps CLI's steady state
+   exactly (§2).
+3. It derives the exact free-streaming bound on β, which explains an instability of every fixed
+   β at small q and large τ, and identifies a second, viscous limit near τ = ½ (§4).
+4. It verifies the resulting q- and τ-dependent default on steady, moving-wall and unsteady flows,
+   and compares it with the full delay, MGULI, MGDLI and the LI+ neighbour lag (§5–§7).
 
-For the second group the convergence tooling matters most. A solver can match a benchmark on one
-grid by chance. `nsim study` shows whether the error falls at the predicted rate, and where it
-stops falling. For example, it showed that 32-bit storage of the populations limits the
-Taylor–Green error near $3\times10^{-4}$. That is the round-off floor described by
-@Lehmann2022, and the 64-bit build removes it.
+All results come from the open-source solver `navier-stokes` (Rust, CLI `nsim`); §9 gives the
+commands. The supporting tables, with more cases than are shown here, are in
+`docs/verification.md` §8 of the repository.
 
-# State of the field
+# 2. The scheme
 
-Several mature open-source LBM codes exist. Palabos [@Latt2021] and OpenLB [@Krause2021] are
-general C++ frameworks for large parallel simulations. waLBerla [@Bauer2021walberla] is a
-block-structured multiphysics framework for supercomputers. lbmpy [@Bauer2021lbmpy] generates
-optimised kernels from a symbolic description of the method. XLB [@Ataei2024] is a
-differentiable, accelerator-oriented library in Python built on JAX. These packages target
-three-dimensional, large-scale or differentiable simulation, and they are the right tools for
-that work.
+We use D2Q9 with the TRT collision at Λ = 3/16 unless stated. Let f*_i be post-collision
+populations, ī the direction opposite to i, and κ = (1 − 2q)/(1 + 2q). For a wall link where
+c_ī points from x_f to the wall, plain CLI reconstructs the population entering the fluid as
 
-`navier-stokes` was built rather than contributed to one of them because its aim is different: a
-complete, inspectable 2D path from the kinetic equation to verified benchmark numbers, in one
-language, with the verification itself as a first-class command. Adding a teaching-oriented
-study tool and a derivation-level document set to a large framework would not make that path
-shorter for a reader. `navier-stokes` is therefore a complement to those packages, not a substitute
-for them, and its documentation says where it stops: it is two-dimensional, uses one uniform
-grid, and is limited to low Mach numbers.
+f_i(x_f, t+1) = f*_ī(x_f, t) + κ [f*_ī(x_f + c_i, t) − f*_i(x_f, t)].   (1)
 
-# Software design
+The first term is halfway bounce-back. The damped rule replaces it by a blend of the current and
+the previous step,
 
-The solver uses the D2Q9 lattice [@Qian1992] with a regularized BGK collision
-[@Bhatnagar1954; @Latt2006]. The regularization removes the non-hydrodynamic part of the
-non-equilibrium populations, which makes runs with relaxation times close to ½ more robust. Body
-forces use the scheme of @Guo2002, and the regularization keeps the force's contribution to the
-first-order non-equilibrium flux. Without that, the forced flow rate would depend on the
-relaxation time. Unresolved eddies are modelled with the Smagorinsky model [@Smagorinsky1963] in
-the lattice form of @Hou1996. The local stress comes from the non-equilibrium populations, so no
-finite differences are needed. Curved walls use interpolated bounce-back [@Bouzidi2001], and
-forces on bodies use momentum exchange [@Ladd1994; @Mei2002]. Inlets start from rest with a
-smooth ramp, and a viscous sponge near open boundaries absorbs acoustic waves. Two simpler
-boundary choices were tested and rejected, for reasons given in the documentation: a velocity
-bounce-back inlet and a zero-gradient outlet. The dye and temperature fields use semi-Lagrangian
-MacCormack advection with the limiter of @Selle2008.
+f_i(x_f, t+1) = (1 − β) f*_ī(x_f, t) + β f*_ī(x_f, t−1) + κ [f*_ī(x_f + c_i, t) − f*_i(x_f, t)].   (2)
 
-The design follows from three decisions:
+At a steady state f*_ī(x_f, t−1) = f*_ī(x_f, t), so (2) has exactly the steady solutions of (1),
+for every β, including CLI's τ-independence at fixed Λ. In unsteady flow it adds
+β(f*_ī(t−1) − f*_ī(t)), a change of order ∂f/∂t. For a period-2 signal it is a change of order
+one, which is what damps the staggered mode. The rule stores one value per wall link.
 
-* **One fused kernel, one precision switch.** Streaming and collision run in a single pull pass
-  over the grid, parallelised with `rayon`. The floating-point type is a compile-time feature:
-  32-bit by default for speed, 64-bit for convergence studies, where 32-bit round-off would
-  otherwise hide the discretisation error.
-* **Separate solver, scenarios, diagnostics and output.** The kernel (`lbm.rs`) does not know
-  which scenario it runs. Scenarios build a grid, a wall mask and boundary conditions.
-  Diagnostics (forces, spectra, Nusselt number) and writers (PNG, GIF, MP4, WAV) only read
-  fields. A GPU solver written in WGSL through `wgpu` implements the same staircase-wall scheme,
-  and a test checks it step for step against the CPU solver.
-* **Verification as code.** Benchmark set-ups, reference values and tolerances live in the
-  library (`benchmark.rs`, `validation.rs`, `study.rs`), not in separate scripts. The fast checks
-  run in `cargo test`, and the published tables are regenerated with one command each.
+The lag may depend on the link, since it does not touch the steady state. The default is
 
-# Verification
+β(q, τ) = min(¼, 2q, 1 − q), and for q > ½ also β ≤ 8(τ − ½)/(2q − 1).   (3)
 
-`nsim validate --full` checks Poiseuille flow, body-force-driven channel flow, the decay of a
-Taylor–Green vortex, the lid-driven cavity at Re 100 and Re 1000 [@Ghia1982], the Strouhal number
-of a confined cylinder wake, and the Schäfer–Turek cylinder benchmarks 2D-1 and 2D-2
-[@Schafer1996]. With curved walls at 20 cells per diameter, the 2D-1 drag and pressure drop are
-within 0.9% of the reference values. In the 2D-2 case, peak drag is within 2.7%, peak lift within
-1.5%, and the Strouhal number within 0.0007.
+The factor 2q follows from the large-τ bound of §4.1, the factor 1 − q from its low-frequency
+branch, and the last cap from the narrow-gap modes of §4.2. The last cap binds only for
+τ < 0.5156, since max_q (2q − 1)·min(¼, 1 − q) = ⅛.
 
-Grid convergence was checked in 64-bit arithmetic. The Taylor–Green vortex converges at observed
-order 2.00–2.01. For 2D-1 with curved walls, drag and pressure drop converge at order about 2.2.
-The Richardson-extrapolated drag is 5.573, against the reference 5.5795, a difference of −0.11%
-with a GCI of 0.26%. The documentation also reports the open results:
+Moving walls add each rule's own multiple of 6w_i ρ(c_i·u_w) to the reconstructed population: 1
+for halfway bounce-back, Bouzidi at q < ½ and MGULI; 1/(2q) for Bouzidi at q ≥ ½ and MGDLI;
+2/(1 + 2q) for CLI and (2). The lag needs no term of its own, because it acts on the difference
+of two halfway values and u_w is steady.
 
-* The small steady lift converges at order 1.7. Its extrapolated value is 2.9% above the
-  reference, inside its 3.6% GCI.
-* The 2D-2 peak lift does not yet converge monotonically.
-* At a fixed grid the drag error depends on the relaxation time, as expected for single-relaxation
-  walls.
+# 3. Plain CLI grows with flow on a curved wall
 
-![Vortex street behind a cylinder computed with `nsim run cylinder --detail 1.5`.](cylinder.png)
+**The test.** A steady, divergence-free field is prescribed in an annulus
+r₁ = 0.17N ≤ r ≤ r₂ = 0.43N centred in an N × N periodic box, with stream function
+ψ = A s²(1 − s)²(1 + ½ cos 2θ + 0.3 sin θ), s = (r − r₁)/(r₂ − r₁). A body force
+F = (u·∇)u − ν∇²u makes it exact. The double roots of ψ put u = 0 on both circles, which cut the
+lattice links at irregular distances on every grid. Re = u_max(r₂ − r₁)/ν = 5, and the error is
+the relative L2 norm of the velocity over the fluid cells, in 64-bit floats. A global mass
+correction every 8 steps compensates the mass leak of interpolated walls; an interval of 1 or 64
+gives the same error.
 
-# Research impact statement
+**The failure.** With plain CLI the residual stops falling and then rises for every τ ≥ 0.55 at
+N = 128, and the run diverges at τ = 2. A twin run perturbed by 10⁻⁹ and rescaled each window
+gives the largest Lyapunov exponent about the steady state. At N = 64 and τ = 0.8 it is
++5.7·10⁻⁶ per step for plain CLI, −4.2·10⁻³ for Bouzidi, and 10⁻¹¹ for staircase walls and for
+the periodic box without walls. The growing perturbation is the staggered momentum, spread over
+the annulus. Its exponent scales as u_max²:
 
-TODO(author): JOSS asks for evidence of realised impact, or of credible near-term significance.
-State only what is true. Possible items: courses or reading groups that use the code, studies or
-theses that used it, issues or contributions from other users, or a concrete planned use with a
-date. If there is none yet, describe the near-term use plainly. Do not invent adoption.
+| Re | 0.5 | 1 | 2 | 5 | 10 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| u_max | 0.0030 | 0.0059 | 0.0118 | 0.0296 | 0.059 |
+| exponent per step | 4.8e-8 | 2.0e-7 | 9.2e-7 | 7.5e-6 | 2.9e-5 |
 
-# AI usage disclosure
+and hardly depends on Λ (7.0·10⁻⁶ to 7.9·10⁻⁶ at Re = 5 for Λ from 1/12 to 1).
 
-TODO(author): confirm and complete before submission. JOSS requires the tools and versions, where
-they were used, the nature and scope of the assistance, and a statement that the authors
-reviewed, edited and validated all AI-assisted output and made the core design decisions.
+**The spectrum.** The Jacobian of one step about the converged state, over the populations and
+the lagged wall history, is built by central differences (exact to about 10⁻¹² because the step
+is at most quadratic in f) and all its eigenvalues computed. At N = 16, τ = 0.8 (1,116 unknowns),
+plain CLI has a single real eigenvalue near −1, with rate 3.16·10⁻⁶, 1.26·10⁻⁵, 4.99·10⁻⁵ and
+1.94·10⁻⁴ at Re = 0.5, 1, 2 and 4: a factor four per doubling of u. Flow along a flat wall does
+not drive it: in a flat channel at q = 0.3, plain CLI keeps |λ| = 1 to 4·10⁻¹² for Poiseuille
+flows up to u = 0.08. The growth needs a wall whose cut fractions vary along the boundary.
 
-Draft: Claude (Anthropic) was used through Claude Code, including the Claude Opus 5.5 model
-(`claude-opus-5-5`); list any other models used in earlier sessions. It assisted with writing
-and refactoring the solver code, tests, documentation and a first draft of this paper. All
-benchmark numbers quoted here were produced by running the software and were checked against
-its output. The author [describe your actual review: what you read, re-derived, re-ran and
-decided yourself].
+At rest the staggered mode of the closed box is exactly neutral for halfway bounce-back and
+plain CLI at every point tested, as @Ginzburg2008 predict; Bouzidi damps it except at q = ½,
+where it reduces to halfway bounce-back.
 
-# Acknowledgements
+# 4. Stability of the lag
 
-TODO(author): funding, or "This work received no specific funding."; people to thank.
+## 4.1 The free-streaming bound
+
+As τ → ∞ the bulk becomes free streaming, and a wave on a wall link is reflected by (2) alone.
+Write a(t) = f*_ī(x_f, t) for the population travelling to the wall and b(t) = f_i(x_f, t) for
+the reflected one. In free streaming f*_ī(x_f + c_i, t) = a(t + 1) and f*_i(x_f, t) = b(t), so
+(2) reads b(t+1) = (1 − β) a(t) + β a(t−1) + κ[a(t+1) − b(t)]. For a, b ∝ λ^t the reflection
+coefficient is
+
+R(λ) = [(1 − β) + β/λ + κλ] / (λ + κ).   (4)
+
+R(1) = 1 for every β: mass is conserved at rest. On the unit circle, λ = e^{iω} with c = cos ω,
+a short calculation gives
+
+|N|² − |D|² = 2β (c − 1) [2κc + 1 + κ − β],
+
+where N and D are the numerator and denominator of (4). Since c ≤ 1, |R| ≤ 1 at every frequency
+exactly when the linear factor is non-negative at c = ±1, that is
+
+0 ≤ β ≤ min(1 − κ, 1 + 3κ) = 4·min(q, 1 − q)/(1 + 2q).   (5)
+
+For q < ½ the binding end is c = −1, the period-2 wave, where R(−1) = −1 + 2β/(1 − κ). Plain CLI
+(β = 0) has R(−1) = −1: the neutral staggered invariant. Any β inside (5) damps it, and
+β = 2q/(1 + 2q) is dead-beat. For q > ½, where κ < 0, the binding end is c = 1, and the first
+frequency to exceed |R| = 1 is a low one: ω/π = 0.09, 0.037, 0.023 and 0.007 at q = 0.6, 0.8,
+0.9 and 0.99.
+
+**Check.** In a 12-cell flat channel with a fixed β, the smallest stable q found by bisection on
+the exact spectrum rises with τ to the bound (5): at β = ¼ it is β/25.9 at τ = 2, β/5.80 at
+τ = 4, β/3.67 at τ = 32 and 0.0713 at τ = 1000, against 0.0714 from (5). Nothing is unstable for
+τ ≤ 1.7. So every fixed β > 0 is unstable at rest on links with small enough q once τ is large:
+at τ = 2, q = 0.01, β = ¼ the mode grows at +0.031 per step. The cap 2q < 4q/(1 + 2q) of (3)
+keeps every q < ½ inside (5), and the full ¼ is used only from q = ⅛, above the 1/14 that ¼
+needs. Rest scans of flat, corner and four-sided boxes with this cap find no unstable case in 420
+configurations at τ = 0.505–8 and 117 at τ = 12–32; a slope of 4 instead of 2 fails 20 of the
+117, at q = 0.02–0.06, as (5) predicts. The full delay of @Ginzburg2008, β = 1, satisfies (5)
+only for q > ½ and fails at τ = 2 for every q < 0.052.
+
+## 4.2 Narrow gaps near τ = ½
+
+The bound (5) is the large-τ worst case. As τ → ½ the bulk loses its viscous damping of sound,
+and on links with q > ½ a lag well inside (5) still makes the modes of a narrow gap grow. In a
+flat channel at rest, τ = 0.505, the cap min(¼, 2q) alone gives growing modes for q ≥ 0.9 at
+widths 4, 8 and 12 (+2.1·10⁻³ per step at width 4, q = 0.999). Their eigenvalues have
+arg λ ≈ ±0.12π, ±0.065π and ±0.045π at widths 4, 8 and 12, a period of 2H/c_s: the round trip of
+sound across the gap, not the staggered mode. The 1 − q cap of (3), from the low-frequency branch
+of (5), damps all but one of these cases.
+
+The smallest fixed β that makes a q > ½ channel grow, bisected over widths 2–24:
+
+| q | τ = 0.5001 | τ = 0.501 | τ = 0.505 | τ = 0.52 |
+| ---: | ---: | ---: | ---: | ---: |
+| 0.6 | 0.379 | 0.453 | 0.594 | 0.898 |
+| 0.7 | 0.0213 | 0.111 | 0.284 | 0.594 |
+| 0.8 | 0.0040 | 0.0372 | 0.149 | 0.414 |
+| 0.9 | 0.00213 | 0.0205 | 0.0931 | 0.300 |
+| 0.99 | 0.00149 | 0.0146 | 0.0685 | 0.237 |
+
+For q ≥ 0.9 the threshold is nearly proportional to τ − ½ over two decades, as expected if the
+wall feeds the mode at a rate ∝ β and the bulk damps it at a rate ∝ ν. The coefficient
+C = β_c(2q − 1)/(τ − ½) has a minimum of 11.6 over these points. For q < ½ the threshold is
+0.84–0.98 at every τ tested, far above ¼. The last cap of (3), with coefficient 8, sits a factor
+1.45 or more below the measured thresholds. We have no closed form for it.
+
+**Check.** With the default (3), all 336 rest cases in the channel at widths 2, 3, 4, 6, 8, 12
+and 24, τ = 0.5001, 0.501, 0.502, 0.505, 0.51 and 0.52, and q = 0.55 to 0.999 are damped, as are
+the flat, corner and four-sided 8-cell boxes and the 8-cell channel at τ = 0.505 to 32
+(680 cases, q = 0.001 to 0.999). The
+price is a weak lag near q = 1: the slowest period-2 decay is at q = 0.999 in the 24-cell gap,
+3 to 9 times slower than Bouzidi's at τ = 0.505–0.52. It is damped where plain CLI is neutral.
+
+# 5. Steady accuracy
+
+On the annulus of §3 at τ = 0.8 the damped rule converges at second order, with L2 errors
+4.37·10⁻², 2.01·10⁻², 3.20·10⁻³, 7.42·10⁻⁴ and 2.13·10⁻⁴ at N = 32 to 512 (order 1.95 over
+N = 128–512). Bouzidi gives 1.60·10⁻³ and 3.94·10⁻⁴ at N = 128 and 256, staircase walls converge
+at first order. At N = 128, sweeping τ from 0.52 to 2 at fixed Re:
+
+| Wall rule | L2 error over τ = 0.52–2 |
+| --- | --- |
+| Bouzidi, TRT | 1.49e-3 to 7.25e-3 |
+| Bouzidi, regularized BGK | 2.24e-3 to 1.96e-2 |
+| damped CLI, TRT | 3.14e-3 to 3.31e-3 |
+
+The remaining CLI spread grows with u_max (U = 0.075 at τ = 2): over τ = 0.51–0.8, where
+u_max ≤ 0.015, it is 3.199·10⁻³ to 3.212·10⁻³. Plain CLI has the same steady solution but does not
+reach it. The damped rule reaches a residual of 10⁻¹¹ in 20,480 steps at N = 128, τ = 0.8, and
+converges at τ = 2. The Lyapunov exponent on the annulus at N = 64 is negative for every τ and Re
+tested: −2.1·10⁻⁴ to −3.1·10⁻⁴ per step at τ = 0.505–0.52 and −2.3·10⁻³ to −4.1·10⁻³ at τ = 0.8.
+
+**A moving wall.** Circular Couette flow in the same annulus, inner wall rotating at speed U,
+outer wall at rest, has the exact solution u_θ = Ar + B/r. At τ = 0.8 and Re = 5:
+
+| N | 32 | 64 | 128 | 256 |
+| --- | ---: | ---: | ---: | ---: |
+| damped CLI | 1.58e-2 | 1.38e-3 | 3.41e-4 | 5.21e-5 |
+| Bouzidi | 2.39e-2 | 1.12e-3 | 4.64e-4 | 1.37e-4 |
+
+At N = 128 from τ = 0.51 to 1 the damped CLI error stays within 3.30·10⁻⁴ to 3.70·10⁻⁴, while
+Bouzidi's ranges from 2.97·10⁻⁴ to 8.55·10⁻⁴; at τ = 2 it is half of Bouzidi's.
+
+# 6. Unsteady flow
+
+The lag changes unsteady solutions at order ∂f/∂t. The 2D-2 benchmark of @Schafer1996, the
+periodic wake of a cylinder at Re = 100, measures how much. Runs use TRT in 32-bit floats,
+60 convective times of warm-up and 30 measured. The "ripple" is half the second difference of
+the lift between consecutive steps, which passes a period-2 signal in full and the shedding
+hardly at all.
+
+| D | Ū (τ) | walls | C_d,max | C_l,max | St | ripple rms | ripple max |
+| ---: | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 20 | 0.06 (0.536) | Bouzidi | 3.3687 | 1.0137 | 0.3002 | 1.8e-5 | 6.2e-5 |
+| 20 | 0.06 (0.536) | CLI | 3.3760 | 1.0211 | 0.3002 | 2.6e-5 | 9.2e-5 |
+| 20 | 0.06 (0.536) | damped CLI | 3.3758 | 1.0212 | 0.3002 | 1.5e-5 | 4.7e-5 |
+| 20 | 0.0075 (0.5045) | Bouzidi | 3.3250 | 0.9855 | 0.2995 | 2.3e-3 | 8.9e-3 |
+| 20 | 0.0075 (0.5045) | CLI | 3.3341 | 1.0043 | 0.2995 | 1.8e-2 | 4.3e-2 |
+| 20 | 0.0075 (0.5045) | damped CLI | 3.3302 | 0.9878 | 0.2995 | 1.2e-3 | 5.3e-3 |
+| 80 | 0.015 (0.536) | Bouzidi | 3.2332 | 0.9853 | 0.3009 | 9.2e-5 | 4.2e-4 |
+| 80 | 0.015 (0.536) | damped CLI | 3.2352 | 0.9855 | 0.3009 | 6.4e-5 | 2.9e-4 |
+
+Down to τ = 0.509 damped and plain CLI agree to 0.03% in C_d,max and 0.1% in C_l,max. At
+τ = 0.5045 plain CLI carries a period-2 lift ripple of up to 4% of the peak lift, and its rms
+grows between the two halves of the record; damped CLI's is flat (1.19·10⁻³ and 1.20·10⁻³) and
+below Bouzidi's. At D = 80 both rules are inside the reference band for C_d,max (3.22–3.24) and
+St, and C_l,max agrees with the converged finite-element value 0.9859–0.9860 of the benchmark's
+FEATFLOW series to 0.05%.
+
+**A rotating cylinder.** With the 2D-2 cylinder at D = 20, Ū = 0.03 (τ = 0.518), turning at
+surface speed Ū, plain CLI's staggered mode is driven: its lift ripple has rms 3.2·10⁻², 700
+times damped CLI's (4.5·10⁻⁵), and its C_l,max is 0.5% above the other rules. Damped CLI agrees
+with Bouzidi to 0.1% in C_d,max and 0.01% in C_l,max (3.3132 and 4.7153 against 3.3097 and
+4.7158), and its ripple is the same as for the fixed cylinder. These forces omit the moving
+wall's own momentum, so they compare rules with each other only.
+
+**An aerofoil.** A NACA 0012 at 20° incidence, chord 40 cells, at the same Ū, adds trailing-edge
+links with q near 0 and 1. Damped CLI, plain CLI and MGLI agree to 0.01% (C_d,max 1.9156,
+C_l,max 2.9980 for damped CLI) and differ from Bouzidi by 0.1% in drag and 0.2% in lift. Damped
+CLI has the smallest ripple of the five rules tested (6.8·10⁻⁵, against 8.6·10⁻⁵ for Bouzidi and
+1.4·10⁻⁴ for plain CLI), flat over the record.
+
+# 7. Comparison with prior remedies
+
+**The full delay** of @Ginzburg2008 [Eq. 5.30] is β = 1 in (2). In the box at rest over
+τ = 0.505–4, it has 61 of 144 configurations unstable (the default: none in the scans of §4).
+On the annulus at N = 128 it diverges within 2,048 steps for τ = 0.51–0.6, converges at
+τ = 0.65–1.4, and settles on a wrong state at τ = 2 (L2 = 0.52). Its large-τ failure on q < ½
+links is (5).
+
+**MGULI and MGDLI** [@Ginzburg2008; @Ginzburg2023] take the halfway value and the interpolation
+from the current step and add a correction built from the previous step's pre-collision
+populations at the boundary node, with α̂ = 2q and 1/(2q) respectively. The correction vanishes
+at a steady state, so they share CLI's solution; in our runs MGLI (MGULI for q < ½, MGDLI for
+q ≥ ½) agrees with damped CLI to four or more digits on the annulus and to all printed digits on
+Couette flow. Their damping at rest is complementary. In a 12-cell channel at τ = 0.8 the
+period-2 rate per step is:
+
+| q | 0.1 | 0.3 | 0.5 | 0.7 | 0.9 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| MGULI | −3.52e-2 | −2.90e-2 | 0 | +0.125 | +0.279 |
+| MGDLI | +1.51 | +0.325 | 0 | −2.23e-2 | −2.62e-2 |
+| damped CLI | −2.74e-2 | −2.33e-2 | −2.09e-2 | −1.95e-2 | −1.03e-2 |
+
+Each corrected branch is unstable on the wrong side of q = ½, so the switch is essential, and at
+q = ½ both reduce to halfway bounce-back and leave the staggered mode exactly neutral at every τ
+from 0.505 to 8. Damped CLI needs no switch and damps q = ½ most strongly; it is weakest near
+q → 0 and q → 1, where (3) reduces the lag. With flow on the annulus all three of MGLI, damped
+CLI and Bouzidi have negative Lyapunov exponents at N = 64 and 128, Re = 5 and 20, τ = 0.505 and
+0.8. MGLI stores the previous step's pre-collision populations at boundary nodes; damped CLI
+stores one value per wall link. Both run within the run-to-run spread of plain CLI on 2D-2.
+
+**The LI+ neighbour lag** of @Ginzburg2023 blends post-streaming and pre-collision values in the
+neighbour term, not the halfway term. Applied to CLI it damps the staggered mode for q > ½ but
+makes it grow for q < ½ (+0.10 to +0.21 per step at q = 0.1) at every τ tried.
+
+# 8. Limitations
+
+The bounds of §4 are derived (4.1) or measured (4.2) for a flat wall at rest. With flow on a
+curved wall they are checked by spectra at N ≤ 24 and by Lyapunov exponents at N = 64 and 128,
+not proved. The viscous coefficient 8 is set from channel thresholds at widths 2–24; the corner
+and the curved wall are checked only at the points reported. Near q = 1 the lag is weak by
+construction. All tests are two-dimensional, D2Q9, TRT at Λ = 3/16 (with Λ-independence of the
+staggered diffusivity checked for 1/12 to 1). The Lyapunov estimates run for 60,000 steps and
+only their sign is claimed. We have not read @Ginzburg2003 or the later sections of
+@Ginzburg2008 against these results; @Ginzburg2023 summarise both and describe no partial lag
+on the halfway term.
+
+# 9. Reproducibility
+
+The solver, the tests and every study above are in the `navier-stokes` repository
+(`src/lbm.rs` for the wall rules; `src/mms.rs`, `src/spectrum.rs`, `src/stability.rs` and
+`src/benchmark.rs` for the studies). The spectra need the 64-bit build
+(`cargo build --release --no-default-features --features f64`). Each table in
+`docs/verification.md` §8 ends with the commands that produce it; for example:
+
+```bash
+target/f64/release/nsim study mms --n 32,64,128,256 --walls cli-damped --collision trt --tau 0.8 --re 5 -o out/mms
+for w in 2 3 4 6 8 12 24; do target/f64/release/nsim study spectrum --walls cli-damped --collision trt --tau 0.5001,0.501,0.502,0.505,0.51,0.52 --q 0.55,0.6,0.7,0.8,0.9,0.95,0.99,0.999 --sides channel --box $w; done
+NSIM_2D2_RIPPLE=1 nsim study cylinder-2d2 --d 20 --walls cli-damped --collision trt --u 0.0075 -o out/2d2
+```
+
+`NSIM_CLI_LAG`, `NSIM_CLI_LAG_SLOPE`, `NSIM_CLI_LAG_TOP` and `NSIM_CLI_LAG_VISC` override β and
+the three caps of (3). The tests `damped_cli_gap_modes_stay_damped_near_half`,
+`mgli_family_has_cli_steady_state` and `rotating_wall_couette_flow` check the main claims.
 
 # References
