@@ -232,8 +232,10 @@ in 32-bit floats (Lehmann et al. 2022) and is on the roadmap.
 
 ### 4.3 The effect of τ at a fixed grid
 
-At D = 20 with Bouzidi walls (default 32-bit build), changing the lattice velocity changes τ (Re is fixed), and the
-drag error follows τ, not the Mach number:
+At D = 20 with Bouzidi walls (default 32-bit build), changing the lattice velocity changes τ
+(Re is fixed). The table below was first read as showing that the drag error follows τ rather
+than the Mach number. At fixed D and Re, though, τ − ½ is proportional to Ū, so the table cannot
+separate the two. With CLI walls, §4.5 does separate them: the error is mostly the Mach term.
 
 | Ū | τ | C_d | error |
 | ---: | ---: | ---: | ---: |
@@ -242,14 +244,13 @@ drag error follows τ, not the Mach number:
 | 0.050 | 0.650 | 5.7012 | +2.18% |
 | 0.0666 | 0.700 | 5.7931 | +3.83% |
 
-The error grows faster than linearly in τ − ½, close to (τ − ½)². An earlier run, before the
+The error grows close to quadratically in τ − ½, and so in Ū. An earlier run, before the
 inlet fix of §4.1, gave the same drag with plain BGK and with the regularized collision to
-0.01%, so the collision model is not the cause. The cause is the walls: with a single
-relaxation time, the effective position of a bounce-back-type wall moves with τ, which makes the
-coefficient of the O(Δx²) error depend on τ. At fixed τ that error still falls at second order
-(§4.2). A two-relaxation-time collision with Λ = 3/16 would make the wall position independent
-of τ; it is on the roadmap. Until then, a good accuracy-per-cost choice for this benchmark is
-τ ≈ 0.55–0.6.
+0.01%, so the collision model is not the cause. With a single relaxation time the effective
+wall position does move with τ, but §4.5 measures that part (BGK as TRT with Λ = (τ − ½)²) at
+about 0.3% here; the rest is the Mach term, about 8.8·Ū² with CLI walls. Keep Ū low rather than
+τ: at fixed grid that means τ ≈ 0.55–0.6 on this benchmark. With TRT, §4.5 gives a cheaper
+choice.
 
 ```bash
 nsim study cylinder --d 20 --walls bouzidi --u 0.025 -o out/tau-0575
@@ -285,6 +286,77 @@ between that value and the 1996 band, not between this solver and the converged 
 ```bash
 nsim study cylinder-2d2 --d 20,40 --walls both --u 0.06 -o out/study-2d2
 ```
+
+### 4.5 An a priori drag error model (TRT and BGK, damped CLI walls)
+
+With TRT at fixed Λ and CLI walls, the steady solution in lattice units depends on τ only
+through the physical parameters (§8.3). At Re = 20 a 2D-1 run is then set by three numbers:
+the cell size h = 1/D, the mean inflow Ū (the Mach number) and Λ. BGK is TRT with
+Λ = (τ − ½)², so BGK runs fall inside the same family. `nsim study error-model` fits the
+relative drag error E = C_d/5.57954 − 1 to
+
+E = e₀ + (a + bΛ + cΛ²) h² + (m + nΛ) Ū²
+
+by least squares over 22 TRT runs: D = 20 to 60, Ū = 0.01 to 0.0666 and Λ = 0.02 to 1 (64-bit
+build, `--walls cli-damped`, steady to 1e-7). The fitted coefficients are:
+
+| e₀ | a | b | c | m | n |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| −1.82e-3 | 1.686 | −8.363 | −1.867 | 8.760 | −0.392 |
+
+The RMS residual is 2.2e-4. What the terms show:
+
+* **Mach, not grid, dominates at Λ = 3/16.** At Ū = 0.04, D = 20, 30, 40 and 60 give C_d =
+  5.6481, 5.6460, 5.6464 and 5.6483: flat in D to 4e-4, against an error of 1.2%: the Mach term
+  8.76·Ū² (+1.40%) plus e₀ (−0.18%). The Λ = 0.05 shift from Λ = 3/16 falls by 2.17 from D = 20 to 30 and by 1.82 from 30
+  to 40, against 2.25 and 1.78 for h². The h² family vanishes at Λ = 0.193, near the 3/16 that
+  makes bounce-back exact for Poiseuille flow.
+* **e₀ = −1.8e-3 is the bias of the setup, not of the grid.** It is what is left at h → 0 and
+  Ū → 0, and it sits close to the −1.1e-3 of the Bouzidi Richardson limit in §4.2 (5.5734). The
+  finite channel with its inlet and outlet treatment gives drag 0.1–0.2% below Nabh's value.
+* **The §4.3 reading needs correcting.** At fixed D and Re, τ − ½ = 3ŪD/Re, so a (τ − ½)² term
+  and a Ū² term cannot be told apart from that table. With CLI walls, BGK at D = 20 and τ = 0.70
+  has E = +4.06%, of which the model assigns +3.9% to Ū², +0.34% to Λ = (τ − ½)² through the h²
+  family, and −0.18% to e₀. The error follows the Mach number.
+
+**Held-out runs.** None of these were in the fit. Four are new (D, Ū, Λ) combinations, four are
+BGK, and the last four are the model's own cheapest picks:
+
+| D | Ū | collision | τ | Λ | measured E | predicted E | miss |
+| ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| 50 | 0.03 | TRT 0.1 | 0.725 | 0.1 | +6.61e-3 | +6.36e-3 | −2.5e-4 |
+| 30 | 0.0666 | TRT 0.25 | 0.800 | 0.25 | +3.596e-2 | +3.602e-2 | +5.7e-5 |
+| 20 | 0.03 | BGK | 0.590 | 0.0081 | +9.70e-3 | +1.010e-2 | +4.1e-4 |
+| 20 | 0.0666 | BGK | 0.700 | 0.0399 | +4.055e-2 | +4.034e-2 | −2.1e-4 |
+| 30 | 0.05 | BGK | 0.725 | 0.0506 | +2.094e-2 | +2.143e-2 | +4.9e-4 |
+| 40 | 0.015 | BGK | 0.590 | 0.0081 | +1.19e-3 | +1.16e-3 | −3.3e-5 |
+| 20 | 0.0522 | TRT 1 | 0.657 | 1 | −8.7e-4 | −3.8e-4 | +4.9e-4 |
+| 20 | 0.0613 | TRT 1 | 0.684 | 1 | +7.74e-3 | +8.26e-3 | +5.2e-4 |
+| 20 | 0.0532 | TRT 1 | 0.660 | 1 | −2.7e-6 | +5.0e-4 | +5.0e-4 |
+| 40 | 0.01 | TRT 3/16 | 0.560 | 3/16 | −7.1e-4 | −9.2e-4 | −2.1e-4 |
+
+Every miss is at most 5.2e-4, against errors of up to 4%. The model first had no ΛŪ² term. Its
+picks for 1e-3 and 1e-2 (rows 7 and 8) met their targets but missed by 1.4e-3 and 1.9e-3, four
+times the other misses. That showed the Ū² coefficient depends on Λ, which the design had not
+sampled at high Ū. Three fit runs with large Λ at high Ū and the nΛŪ² term were added; rows 7
+and 8 stayed out of the fit.
+
+**Cheapest run for a target.** The work of a steady run scales as D³/Ū (cells ∝ D², steps to
+converge ∝ D/Ū). `--target` searches D ≥ 20 in steps of 10, Ū ≤ 0.1/1.5 and Λ in the fitted
+range for the least work whose predicted |E| plus twice the RMS residual meets the target. For
+|E| ≤ 1e-3 it picks D = 20, Ū = 0.0532, Λ = 1 (τ = 0.660). There the negative h² term at
+large Λ cancels the Mach term. The run took 25 s and gave E = −2.7e-6 (row 9). The conventional
+choice that also meets 1e-3, Λ = 3/16 at D = 40 and Ū = 0.01 (row 10), took 650 s, 26 times
+longer. The cancellation is a property of this benchmark and wall rule. It holds only inside
+the fitted range, which is why the search stays there.
+
+```bash
+cargo build --release --no-default-features --features f64
+nsim study error-model --target 1e-3 -o out/errmodel
+```
+
+The study runs every point of the design that is not yet in `out/errmodel/runs.csv` (about two
+hours on 10 cores for all 32), then writes the fit, both tables and the pick to `report.md`.
 
 ## 5. Lid-driven cavity
 
@@ -597,7 +669,9 @@ NSIM_2D2_RIPPLE=1 nsim study cylinder-2d2 --d 80 --walls cli-damped --collision 
   1.5% below the 1996 band but within 0.05% of the converged FEATFLOW finite-element value
   (0.9859–0.9860). Not yet compared: C_l,min (FEATFLOW −1.0206), the mean lift and the drag
   minimum, which the solver does not yet report.
-* The drag error at fixed grid depends on τ (§4.3); a TRT collision would remove that.
+* The drag error model (§4.5) covers 2D-1 with damped CLI walls at Re = 20 only. Re enters only
+  through τ − ½ = 3ŪD/Re, so the coefficients should change with Re. The model is not fitted
+  for Bouzidi walls, 2D-2 or lift.
 * The forces of the demonstration scenarios are not verified against a reference. For the race
   car, the README gives a blockage study (C_d converges to about 1.0 per car length at 10%
   blockage) and a single grid check that moved C_d by 14%, so its drag is indicative only.

@@ -368,7 +368,7 @@ flowchart LR
 | `src/geometry.rs`, `src/bodyart.rs` | Shapes (cylinder, NACA, car, buildings, image masks) and their vector drawing |
 | `src/scalar.rs`, `src/tracers.rs` | Dye and temperature transport; tracer particles |
 | `src/diagnostics.rs` | Forces, spectra, Nusselt number, energy |
-| `src/validation.rs`, `src/benchmark.rs`, `src/study.rs` | `nsim validate`, Schäfer–Turek benchmark, `nsim study` |
+| `src/validation.rs`, `src/benchmark.rs`, `src/study.rs`, `src/errmodel.rs` | `nsim validate`, Schäfer–Turek benchmark, `nsim study`, the 2D-1 drag error model |
 | `src/render.rs`, `src/art.rs`, `src/mathtex.rs` | Views, the art view and its equation typesetter |
 | `src/output.rs`, `src/audio.rs`, `src/machine.rs` | PNG, GIF, MP4, WAV writers; sonification; machine and cost reporting |
 | `src/gpu/` | wgpu solver (`flow.rs`, WGSL in `shaders.rs`) and renderer |

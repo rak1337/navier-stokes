@@ -31,6 +31,7 @@ pub mod audio;
 pub mod benchmark;
 pub mod bodyart;
 pub mod diagnostics;
+pub mod errmodel;
 pub mod geometry;
 #[cfg(feature = "gpu")]
 pub mod gpu;

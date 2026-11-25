@@ -6,6 +6,13 @@ All notable changes to this project. Versions follow [Semantic Versioning](https
 
 ### Added
 
+- **A priori drag error model.** `nsim study error-model` fits the 2D-1 drag error with TRT or
+  BGK and damped CLI walls to E = e₀ + (a + bΛ + cΛ²)h² + (m + nΛ)Ū². The fit uses 22 runs and
+  has an RMS residual of 2.2e-4. It predicts 10 held-out runs, BGK included as
+  Λ = (τ − ½)², to within 5.2e-4. `--target` picks the cheapest (D, Ū, Λ) for a drag accuracy.
+  For 1e-3 it picks D = 20, Ū = 0.0532, Λ = 1, which measured −2.7e-6 in 25 s; the
+  conventional D = 40 run took 650 s. At Λ = 3/16 the drag error is mostly Mach (8.8·Ū²), not
+  grid. That corrects the τ reading of §4.3 (`docs/verification.md` §4.5).
 - **Curved-wall verification.** `nsim study mms` runs a manufactured solution: a body-forced
   flow in an annulus whose walls cut the lattice at irregular distances. It checks the wall rule
   on its own and measures how the error changes with τ. Staircase walls converge at first order;

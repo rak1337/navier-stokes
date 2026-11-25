@@ -40,8 +40,9 @@ enum Cmd {
 
 #[derive(Args)]
 struct StudyArgs {
-    /// all, taylor-green, cylinder (Schäfer–Turek 2D-1, Re 20), cylinder-2d2 (Re 100) or mms
-    /// (manufactured solution in a curved annulus with a body force).
+    /// all, taylor-green, cylinder (Schäfer–Turek 2D-1, Re 20), cylinder-2d2 (Re 100), mms
+    /// (manufactured solution in a curved annulus with a body force), stability or error-model
+    /// (fit the 2D-1 drag error in h, Ū and Λ, check it on held-out runs, pick the cheapest run).
     #[arg(default_value = "all")]
     which: String,
     /// Cylinder diameters in cells, each a multiple of 10.
@@ -81,6 +82,9 @@ struct StudyArgs {
     /// Steps per stability probe.
     #[arg(long, default_value_t = 20000)]
     probe_steps: u64,
+    /// Error model: target relative drag error for the cheapest-run search.
+    #[arg(long, default_value_t = 1e-3)]
+    target: f64,
     /// Output directory.
     #[arg(short, long, default_value = "out/study")]
     out: PathBuf,
@@ -330,6 +334,34 @@ fn study(a: StudyArgs) -> Result<(), String> {
                     }
                 }
             }
+            return Ok(());
+        }
+        "error-model" => {
+            use navier_stokes::errmodel as em;
+            if std::mem::size_of::<navier_stokes::Real>() != 8 {
+                eprintln!("warning: 32-bit build; the model's residuals are near f32 round-off. Build with --features f64.");
+            }
+            let csv = a.out.join("runs.csv");
+            eprintln!("2D-1 error model: fit design");
+            let fit_runs = em::measure(&em::fit_design(), &csv, true).map_err(|e| e.to_string())?;
+            eprintln!("2D-1 error model: held-out design");
+            let held = em::measure(&em::held_out_design(), &csv, true).map_err(|e| e.to_string())?;
+            let m = em::fit(&fit_runs, &em::TERMS);
+            let mut md = em::report(&m, &fit_runs, &held);
+            let lambdas = fit_runs.iter().map(|r| r.p.lambda());
+            let (l_min, l_max) = lambdas.fold((f64::MAX, f64::MIN), |(a, b), l| (a.min(l), b.max(l)));
+            md.push_str(&format!("\n## Cheapest run for |E| ≤ {:.1e}\n\n", a.target));
+            let d_min = fit_runs.iter().map(|r| r.p.d).min().unwrap_or(10);
+            match em::cheapest(&m, a.target, d_min, 400, l_min, l_max) {
+                Some((p, e, w)) => md.push_str(&format!(
+                    "D = {}, Ū = {:.4}, Λ = {:.4} (τ = {:.4}): predicted E = {:+.2e}, work D³/Ū = {:.3e}. Margin 2 × RMS residual; D ≥ {} and Λ in {:.3}…{:.3}, the fitted range.\n",
+                    p.d, p.u, p.lambda(), p.tau(), e, w, d_min, l_min, l_max
+                )),
+                None => md.push_str("No run up to D = 400 meets the target with the margin.\n"),
+            }
+            std::fs::create_dir_all(&a.out).map_err(|e| e.to_string())?;
+            std::fs::write(a.out.join("report.md"), &md).map_err(|e| e.to_string())?;
+            println!("{md}");
             return Ok(());
         }
         w => return Err(format!("unknown study {w}")),
