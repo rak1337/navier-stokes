@@ -8,7 +8,7 @@ tags:
   - verification
   - large-eddy simulation
 authors:
-  - name: AUTHOR NAME            # TODO(author): full name as it should appear
+  - name: Rakshak
     orcid: 0000-0000-0000-0000   # TODO(author): ORCID iD, or remove this line
     affiliation: 1
 affiliations:

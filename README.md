@@ -456,7 +456,7 @@ A paper is in preparation in `paper/`. Until it is published, cite the repositor
 ```bibtex
 @software{navier_stokes,
   title   = {navier-stokes: a verified two-dimensional lattice Boltzmann solver},
-  author  = {TODO: author name},
+  author  = {Rakshak},
   year    = {2026},
   url     = {https://github.com/rak1337/navier-stokes},
   version = {0.2.0}

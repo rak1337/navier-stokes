@@ -3,8 +3,9 @@ message: "If you use this software, please cite it as below."
 title: "navier-stokes: a verified two-dimensional lattice Boltzmann solver"
 type: software
 authors:
-  # TODO(author): replace with given-names and family-names (and orcid) as they should appear.
-  - alias: Rak1337
+  # TODO(author): add orcid if you have one.
+  - given-names: Rakshak
+    alias: Rak1337
 version: 0.2.0
 date-released: 2026-11-15
 license:
