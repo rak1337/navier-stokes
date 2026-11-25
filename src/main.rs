@@ -79,6 +79,9 @@ struct StudyArgs {
     /// Fluid cells across the stability box.
     #[arg(long, default_value_t = 12)]
     r#box: usize,
+    /// Peak speed of the planar Poiseuille base flow for the spectrum study (0 = at rest).
+    #[arg(long, value_delimiter = ',', default_value = "0")]
+    flow: Vec<f64>,
     /// Steps per stability probe.
     #[arg(long, default_value_t = 20000)]
     probe_steps: u64,
@@ -298,6 +301,48 @@ fn study(a: StudyArgs) -> Result<(), String> {
                         };
                         let g = box_growth(a.r#box, b, w, collision, tau, a.probe_steps);
                         println!("{},{},{},{},{},{:.4e},{:.1e}", w.name(), collision.name(), tau, a.sides, q, g.rate, g.drift);
+                    }
+                }
+            }
+            return Ok(());
+        }
+        "spectrum" => {
+            // Exact linearised spectrum of one step (64-bit build). `--sides channel` is the
+            // y-periodic flat-wall channel, `--box` cells wide, with `--flow` its Poiseuille
+            // peak speed; corner, flat and all are the closed stability box, at rest.
+            use navier_stokes::spectrum::{box_spectrum, channel_spectrum};
+            use navier_stokes::stability::BoxWalls;
+            if std::mem::size_of::<navier_stokes::Real>() != 8 {
+                eprintln!("warning: the spectrum study needs the f64 build; 32-bit differences are round-off");
+            }
+            let lag = std::env::var("NSIM_CLI_LAG").unwrap_or_default();
+            let slope = std::env::var("NSIM_CLI_LAG_SLOPE").unwrap_or_default();
+            println!("walls,lag,slope,collision,tau,sides,width,q,flow,u_max,n,mass_rate,stag_rate,lead_abs,lead_arg_over_pi,rate,next_abs");
+            for &w in &walls {
+                for &tau in &a.tau {
+                    for &q in &a.q {
+                        for &flow in &a.flow {
+                            let r = match a.sides.as_str() {
+                                "channel" => channel_spectrum(a.r#box, q, w, collision, tau, flow),
+                                s => {
+                                    let b = match s {
+                                        "corner" => BoxWalls { left: q, right: 0.5, bottom: q, top: 0.5 },
+                                        "flat" => BoxWalls { left: q, right: q, bottom: 0.5, top: 0.5 },
+                                        "all" => BoxWalls { left: q, right: q, bottom: q, top: q },
+                                        s => return Err(format!("unknown sides {s}")),
+                                    };
+                                    box_spectrum(a.r#box, b, w, collision, tau)
+                                }
+                            };
+                            let next: Vec<String> = r.next.iter().map(|z| format!("{:.10}", z.abs())).collect();
+                            println!(
+                                "{},{},{},{},{},{},{},{},{},{:.5},{},{:.3e},{:.4e},{:.12},{:.4},{:.4e},{}",
+                                w.name(), lag, slope, collision.name(), tau, a.sides, a.r#box, q, flow, r.u_max, r.n,
+                                r.mass.map_or(f64::NAN, |z| z.abs().ln()),
+                                r.stag.map_or(f64::NAN, |z| z.abs().ln()),
+                                r.lead.abs(), r.lead.arg() / std::f64::consts::PI, r.lead.abs().ln(), next.join(";")
+                            );
+                        }
                     }
                 }
             }

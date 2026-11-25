@@ -578,6 +578,32 @@ stable where the full delay fails (τ ≤ 0.6 and τ = 2); the small-q, large-τ
 fixed β > 0 has; and the q-dependent lag min(¼, 2q) that removes it up to τ = 32. MGULI and MGDLI, which the 2008 paper recommends because they do not support
 staggered solutions, have not been compared.
 
+**Prior-art search, 2026-11-25 (incomplete).** Read in full or in part:
+
+* Zhao & Yong (2017) build a single-node scheme by replacing a non-local population with the
+  same node's value one step earlier, f_ī(x_F, t+1) ≈ f_ī(x_F, t), which makes it first-order in
+  time. Marson et al. (2021, Eq. 13n) describe that lag. It is a full lag on a different term,
+  used for locality, not to damp a mode. Together with the β = 1 delay of Ginzburg et al.
+  (2008), it means "use the previous step at the wall" is not new. Only the partial, q-dependent
+  weight and its purpose can be.
+* Zhao (2026, arXiv:2608.30253) proves rest-state power stability of TRT with halfway
+  bounce-back and other reversible walls. It gives a counterexample showing that nonnegative
+  interpolation weights do not guarantee stability. It treats neither CLI, nor period-2 modes,
+  nor flow.
+
+Not yet read, because the hosts refused automated access. These are the most likely to overlap:
+
+* Ginzburg, Silva, Marson, Chopard & Latt (2023), *Phys. Rev. E* 107, 025303. Its LI+ family
+  combines up to three pre- or post-collision populations, and it comes with a nonequilibrium
+  linear stability criterion and tests in inertial flows. A pre-collision population at x_f at
+  time t was a post-collision population at time t − 1, so an LI+ member could amount to a
+  partial lag. This paper decides the novelty question.
+* Ginzburg & d'Humières (2003); the 2008 TRT papers in full, including the passage that calls
+  CLI "less stable" because it supports staggered invariants; and Marson's 2022 thesis
+  (University of Geneva, open access).
+
+Until these are checked, the novelty claims above are provisional.
+
 Reproduce (64-bit build):
 
 ```bash
@@ -659,6 +685,117 @@ NSIM_2D2_RIPPLE=1 nsim study cylinder-2d2 --d 20 --walls cli --collision trt --u
 NSIM_2D2_RIPPLE=1 nsim study cylinder-2d2 --d 80 --walls cli-damped --collision trt --u 0.015 -o out/study-2d2  # about 30 min
 ```
 
+### 8.5 Linear stability of the lag
+
+The probes above find one mode by power iteration or a twin run. `nsim study spectrum` instead
+builds the Jacobian of one step about a steady state, over the fluid populations and the lagged
+wall history (`Lbm::state`), by central differences, and computes all its eigenvalues
+(`src/linalg.rs`: Householder Hessenberg reduction, then shifted complex QR). The step is
+quadratic in the populations at most, so the differences are exact to about 1e-12 in the 64-bit
+build. Two geometries are offered: the closed box of §8.2 (`--sides corner|flat|all`) and a flat
+channel of `--box` cells between two walls a distance q from the end cells, three cells long and
+periodic along the walls (`--sides channel`), with an optional planar Poiseuille flow
+(`--flow`, peak speed). The MMS annulus prints its spectrum at the converged state when
+`NSIM_MMS_SPECTRUM` is set (`cli` swaps in plain CLI there, since its steady state is the same and
+it does not converge on its own). The study reports the mass mode (the real eigenvalue nearest 1),
+the leading eigenvalue apart from it, and the leading period-2 eigenvalue (|arg λ| > 0.9π). Rates
+below are ln|λ| per step, TRT with Λ = 3/16, β fixed (`NSIM_CLI_LAG_SLOPE=0`) unless stated.
+
+**Agreement with the probes.** In the 12 × 12 flat box at τ = 2, β = ¼, the spectrum gives
++3.13e-2 per step at q = 0.01 (probe: +0.031), unstable at q = 0.015 (+8.6e-3) and stable at
+q = 0.02, the same threshold as the §8.3 table. The growing eigenvalue is real and negative: it is
+the period-2 mode. On a 6-cell box with Bouzidi walls the spectral radius matches the power
+iteration to 1e-4 (`spectrum_matches_power_iteration`).
+
+**Flow along a flat wall does not drive the mode.** In the channel (width 12, q = 0.3, τ = 0.8)
+plain CLI keeps |λ| = 1 to 4e-12 for Poiseuille flows up to u = 0.08, and the damped CLI and
+Bouzidi rates (−7.32e-3) do not move with the flow. The u² growth of §8.2 needs a curved wall,
+where the cut fractions vary along the boundary.
+
+**In the annulus it is a single eigenvalue ∝ u².** At N = 16, τ = 0.8 (1,116 unknowns), plain
+CLI has one eigenvalue near −1 whose rate scales as u_max²:
+
+| Re | Plain CLI, period-2 rate | Mass mode rate |
+| ---: | ---: | ---: |
+| 0.5 | 3.16e-6 | 1.51e-6 |
+| 1 | 1.260e-5 | 6.04e-6 |
+| 2 | 4.993e-5 | 2.42e-5 |
+| 4 | 1.940e-4 | 9.70e-5 |
+
+At N = 24, Re = 2 it is 2.32e-5; the coefficient rate/u_max² is 0.022–0.023 on both grids, and
+the N = 64 Lyapunov exponents of §8.2 give about 0.009. The mass mode also leaves 1 at a rate
+∝ u² for every interpolated wall rule, Bouzidi included (2.36e-5 at N = 16, Re = 2 for all of
+them): interpolation does not conserve mass with flow, which is why the MMS run corrects the
+mass (§8.1). It is a slow drift of the mean density, not an oscillation. With the lag, the
+period-2 mode is no longer the least damped: at N = 16, Re = 2, damped CLI (β = ¼ or the
+default), β = 1 and Bouzidi all lead with a bulk mode near −3.55e-2, and at N = 24, Re = 5 the
+damped period-2 rate is −2.97e-2 behind a bulk mode at −1.65e-2. At τ = 0.51 the damped and
+Bouzidi leading rates are −1.95e-3 and −2.01e-3.
+
+**How fast the lag damps the mode.** In the channel at q = 0.3, τ = 0.8, the period-2 rate is:
+
+| β | width 6 | width 12 | width 24 |
+| ---: | ---: | ---: | ---: |
+| 0.05 | −1.89e-2 | −8.66e-3 | −3.49e-3 |
+| ¼ | −7.31e-2 | −2.33e-2 | −6.67e-3 |
+| 1 | −0.133 | −3.20e-2 | −7.86e-3 |
+
+At β = 1 the rate falls as 1/H², like a diffusive mode: rate · H²/π² = 0.437 (width 12) and
+0.443 (width 24). This staggered diffusivity is 0.146, 0.443 and 1.43 at τ = 0.6, 0.8 and 1.4,
+about 4.4–4.8 ν, and identical to all printed digits for Λ = 1/12, 3/16, ¼ and 1. The
+Λ-independence is exact: for modes uniform along the wall, the D2Q9 TRT populations summed over
+each x-velocity group obey D1Q3 BGK at τ, whose odd part is the equilibrium one, so Λ drops out.
+
+**The large-τ bound.** As τ → ∞ the bulk becomes free streaming. A period-2 wave meeting a wall
+link of cut fraction q, with the lagged rule of §8.3, comes back with the reflection coefficient
+
+R(λ) = [(1 − β) + β/λ + κλ] / (λ + κ),  R(−1) = −1 + 2β/(1 − κ),  1 − κ = 4q/(1 + 2q).
+
+Plain CLI (β = 0) has R(−1) = −1: the neutral staggered invariant. The wave is damped at the wall
+when |R(−1)| < 1, that is
+
+0 < β < 4q/(1 + 2q),
+
+with a dead-beat reflection, R(−1) = 0, at β = 2q/(1 + 2q). Bisecting the flat channel (width 12)
+for the smallest stable q:
+
+| τ | β = 0.01 | β = 0.05 | β = ¼ | β = 1 |
+| ---: | ---: | ---: | ---: | ---: |
+| 2 | q_c = β/27.3 | β/27.1 | β/25.9 | 0.052 |
+| 4 | β/6.29 | β/6.21 | β/5.80 | 0.242 |
+| 32 | β/4.15 | β/4.07 | β/3.67 | 0.463 |
+| 1000 | 0.00251 | 0.0128 | 0.0713 | 0.4988 |
+| τ → ∞, from the bound | 0.00251 | 0.0128 | 0.0714 | ½ |
+
+Nothing is unstable for τ ≤ 1.7. The thresholds rise with τ to the bound, which is reached to
+three digits at τ = 1000, so the bound is the worst case over τ for this geometry. It explains
+the rest scans of §8.3:
+
+* The default β = min(¼, 2q) is inside it for every q: 2q < 4q/(1 + 2q) for q < ½, and the full
+  ¼ is used only from q = ⅛, above the 1/14 that ¼ needs.
+* s = 4 leaves it for every q < 1/14, matching the failures at q = 0.02–0.06 for τ = 12–32.
+* The full delay, β = 1, needs q > ½ and is unstable at large τ on every link with q < ½; at
+  τ = 2 it already fails for q < 0.052.
+
+The dead-beat value is not an optimum at finite τ. At q = 0.05 (dead-beat β = 0.091, bound 0.182)
+the period-2 rate falls monotonically with β up to the bound at τ = 0.8 (−9.2e-3 at β = 0.02 to
+−3.04e-2 at β = 0.19) and at τ = 2 (−1.08e-2 to −0.204); at τ = 1000 the leading rate is a bulk
+mode at −5.5e-4 for every β ≤ 0.17 and turns positive at β = 0.19 (+1.80e-2).
+
+What is not covered: the bound is derived and checked for a flat wall at rest; on curved walls
+with flow it is checked only in the annulus spectra above, at N ≤ 24. The q-near-1 marginality
+at τ = 0.505 (§8.3) is a small-ν effect outside this limit.
+
+Reproduce (64-bit build, binary as in §8.3):
+
+```bash
+NSIM_CLI_LAG_SLOPE=0 NSIM_CLI_LAG=0.25 target/f64/release/nsim study spectrum --walls cli-damped --collision trt --tau 2 --q 0.01,0.015,0.02 --sides flat --box 12
+target/f64/release/nsim study spectrum --walls cli --collision trt --tau 0.8 --q 0.3 --sides channel --box 12 --flow 0,0.02,0.04,0.08
+NSIM_CLI_LAG_SLOPE=0 NSIM_CLI_LAG=1 target/f64/release/nsim study spectrum --walls cli-damped --collision trt --tau 0.6,0.8,1.4 --q 0.3 --sides channel --box 6  # also --box 12, 24
+NSIM_CLI_LAG_SLOPE=0 NSIM_CLI_LAG=0.25 target/f64/release/nsim study spectrum --walls cli-damped --collision trt --tau 1000 --q 0.070,0.0713,0.072 --sides channel --box 12
+for re in 0.5 1 2 4; do NSIM_MMS_SPECTRUM=cli target/f64/release/nsim study mms --n 16 --walls cli-damped --collision trt --tau 0.8 --re $re -o out/mms; done
+```
+
 ## 9. Open items
 
 * Steady lift in 2D-1 converges at order 1.7 only. The reference lies inside its GCI of 3.6%, but
@@ -675,10 +812,13 @@ NSIM_2D2_RIPPLE=1 nsim study cylinder-2d2 --d 80 --walls cli-damped --collision 
 * The forces of the demonstration scenarios are not verified against a reference. For the race
   car, the README gives a blockage study (C_d converges to about 1.0 per car length at 10%
   blockage) and a single grid check that moved C_d by 14%, so its drag is indicative only.
-* Damped CLI is unstable at rest for small q at τ ≥ 2 and marginal for q ≥ 0.99 at τ = 0.505
-  (§8.3). A β(τ, q) schedule inside the stable region is untested.
-* Ginzburg & d'Humières (2003) has not been read against §8.2–8.3, and MGULI/MGDLI (Ginzburg et al.
-  2008), which do not support the staggered solution, have not been compared.
+* Damped CLI with a fixed β is unstable at rest for small q at τ ≥ 2, and marginal for q ≥ 0.99
+  at τ = 0.505 (§8.3). The large-τ bound β < 4q/(1 + 2q) (§8.5) is derived for a flat wall at
+  rest; it is checked on curved walls with flow only in the N ≤ 24 annulus spectra.
+* Ginzburg & d'Humières (2003) and Ginzburg et al. (2023, the LI+ family) have not been read
+  against §8.2–8.3, and MGULI/MGDLI (Ginzburg et al. 2008), which do not support the staggered
+  solution, have not been compared. The novelty of the partial lag depends on the 2023 paper
+  (§8.3, "Prior-art search").
 * Damped CLI is measured on 2D-2 at D = 20 to 80 (§8.4), but not on a moving body.
 * The GPU solver has staircase walls only, so the studio does not reproduce §4's Bouzidi
   numbers. `tests/gpu.rs` checks it step for step against the CPU solver on staircase walls.
@@ -690,6 +830,16 @@ NSIM_2D2_RIPPLE=1 nsim study cylinder-2d2 --d 80 --walls cli-damped --collision 
 * Ginzburg, I., Verhaeghe, F. & d'Humières, D. (2008). Two-relaxation-time lattice Boltzmann
   scheme: about parametrization, velocity, pressure and mixed boundary conditions.
   *Communications in Computational Physics* 3, 427–478.
+* Ginzburg, I., Silva, G., Marson, F., Chopard, B. & Latt, J. (2023). Unified directional
+  parabolic-accurate lattice Boltzmann boundary schemes for grid-rotated narrow gaps and curved
+  walls in creeping and inertial fluid flows. *Physical Review E* 107, 025303.
+* Marson, F., Thorimbert, Y., Latt, J. & Chopard, B. (2021). Enhanced single-node boundary
+  condition for the lattice Boltzmann method. *Physical Review E* 103, 053308 (arXiv:2009.04604;
+  author list and title as on arXiv, to be checked against the journal version).
+* Zhao, J. (2026). Mesh-uniform power stability of two-relaxation-time vector lattice Boltzmann
+  schemes with reversible boundaries. arXiv:2608.30253.
+* Zhao, W. & Yong, W.-A. (2017). Single-node second-order boundary schemes for the lattice
+  Boltzmann method. *Journal of Computational Physics* 329, 1–15.
 * Ghia, U., Ghia, K. N. & Shin, C. T. (1982). *J. Comput. Phys.* 48, 387–411.
 * FEATFLOW group, TU Dortmund. DFG flow around cylinder benchmark 2D-1, laminar case (Re = 20).
   https://wwwold.mathematik.tu-dortmund.de/~featflow/en/benchmarks/cfdbenchmarking/flow/dfg_benchmark1_re20.html

@@ -37,6 +37,7 @@ pub mod geometry;
 pub mod gpu;
 pub mod lattice;
 pub mod lbm;
+pub mod linalg;
 pub mod machine;
 pub mod mms;
 pub mod stability;
@@ -46,6 +47,7 @@ pub mod render;
 pub mod scalar;
 pub mod scenarios;
 pub mod sim;
+pub mod spectrum;
 pub mod study;
 #[cfg(feature = "studio")]
 pub mod studio;

@@ -579,6 +579,53 @@ impl Lbm {
         (sum / (cells.max(1) * Q) as f64).sqrt()
     }
 
+    /// The full dynamical state as one vector, for linearised spectra: the nine populations of
+    /// every fluid cell in index order, then the stored previous-step halfway terms of the
+    /// lagged CLI wall (slot by slot, cut directions in ascending order) once a step has
+    /// allocated them. Solid cells are reset every step and carry no state.
+    pub fn state(&self) -> Vec<f64> {
+        let mut s = Vec::new();
+        for k in 0..self.solid.len() {
+            if !self.solid[k] {
+                s.extend(self.f[k * Q..k * Q + Q].iter().map(|&v| v as f64));
+            }
+        }
+        if let Some(w) = &self.walls {
+            for (k, p) in w.prev.iter().enumerate() {
+                for i in 1..Q {
+                    if w.q[k][i] > 0.0 {
+                        s.push(p[i] as f64);
+                    }
+                }
+            }
+        }
+        s
+    }
+
+    /// Inverse of [`Lbm::state`]; `s` must come from a state of the same layout.
+    pub fn set_state(&mut self, s: &[f64]) {
+        let mut n = 0;
+        for k in 0..self.solid.len() {
+            if !self.solid[k] {
+                for i in 0..Q {
+                    self.f[k * Q + i] = s[n] as Real;
+                    n += 1;
+                }
+            }
+        }
+        if let Some(w) = self.walls.as_mut() {
+            for k in 0..w.prev.len() {
+                for i in 1..Q {
+                    if w.q[k][i] > 0.0 {
+                        w.prev[k][i] = s[n] as Real;
+                        n += 1;
+                    }
+                }
+            }
+        }
+        assert_eq!(n, s.len(), "state layout mismatch");
+    }
+
     pub fn is_solid(&self, x: usize, y: usize) -> bool {
         self.solid[self.idx(x, y)]
     }
@@ -707,6 +754,13 @@ impl Lbm {
         if let Some(w) = self.walls.as_mut() {
             w.lag = beta;
             w.prev.clear();
+        }
+    }
+
+    /// Override the slope s of the q-dependent lag min(β, s·q); 0 gives a fixed β on every link.
+    pub fn set_cli_lag_slope(&mut self, slope: Real) {
+        if let Some(w) = self.walls.as_mut() {
+            w.lag_slope = slope;
         }
     }
 

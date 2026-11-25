@@ -327,6 +327,25 @@ fn solve<P: Fn(f64, f64) -> f64>(
         }
         let _ = std::fs::write(path, csv);
     }
+    if let Ok(which) = std::env::var("NSIM_MMS_SPECTRUM") {
+        // Exact spectrum of the step about the converged flow (`crate::spectrum`). It is the
+        // raw step map: the periodic mass correction is not part of it. `cli` switches the
+        // wall to plain CLI first: damped CLI has exactly the same steady state, so a run with
+        // `--walls cli-damped` gives plain CLI a base flow that it cannot converge to itself.
+        if which == "cli" {
+            l.set_wall_scheme(crate::lbm::WallScheme::Cli);
+        }
+        let e = crate::spectrum::spectrum(&l);
+        let (mass, lead) = crate::spectrum::split_mass_mode(&e);
+        let top: Vec<String> =
+            e.iter().take(6).map(|z| format!("{:.10}@{:.4}pi", z.abs(), z.arg() / std::f64::consts::PI)).collect();
+        let mass_rate = mass.map_or(f64::NAN, |z| z.abs().ln());
+        let stag_rate = crate::spectrum::staggered(&e).map_or(f64::NAN, |z| z.abs().ln());
+        eprintln!(
+            "spectrum n={} mass_rate={:.4e} stag_rate={:.4e} lead |λ|={:.12} arg/π={:.4} rate={:.4e} top: {}",
+            e.len(), mass_rate, stag_rate, lead.abs(), lead.arg() / std::f64::consts::PI, lead.abs().ln(), top.join(" ")
+        );
+    }
     MmsPoint {
         n,
         walls,

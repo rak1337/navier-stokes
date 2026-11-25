@@ -32,9 +32,12 @@ pub struct Growth {
     pub drift: f64,
 }
 
-/// Growth rate of the least-damped mode in a closed box of `l × l` fluid cells.
-pub fn box_growth(l: usize, q: BoxWalls, walls: Walls, collision: Collision, tau: f64, steps: u64) -> Growth {
-    let m = 2usize; // solid margin
+/// Solid margin around the box.
+const M: usize = 2;
+
+/// The closed box of `l × l` fluid cells with wall distances `q`, uninitialised.
+pub fn box_lbm(l: usize, q: BoxWalls, walls: Walls, collision: Collision, tau: f64) -> Lbm {
+    let m = M;
     let n = l + 2 * m;
     let (x_lo, x_hi) = (m as f64 + 0.5 - q.left, (m + l - 1) as f64 + 0.5 + q.right);
     let (y_lo, y_hi) = (m as f64 + 0.5 - q.bottom, (m + l - 1) as f64 + 0.5 + q.top);
@@ -49,6 +52,13 @@ pub fn box_growth(l: usize, q: BoxWalls, walls: Walls, collision: Collision, tau
         lbm.set_wall_scheme(walls.scheme());
         lbm.apply_cli_lag_env();
     }
+    lbm
+}
+
+/// Growth rate of the least-damped mode in a closed box of `l × l` fluid cells.
+pub fn box_growth(l: usize, q: BoxWalls, walls: Walls, collision: Collision, tau: f64, steps: u64) -> Growth {
+    let m = M;
+    let mut lbm = box_lbm(l, q, walls, collision, tau);
     // Deterministic pseudo-random start.
     let mut seed = 0x2545F4914F6CDD1Du64;
     let mut rnd = move || {
