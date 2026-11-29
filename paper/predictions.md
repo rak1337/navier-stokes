@@ -238,3 +238,41 @@ is set at width 12 and does not fit the trend.
 **W2.3 (closed form).** To follow, committed before any run at widths 48 or 96: a from the
 half-space reflection of D1Q3 BGK with rule (2), and from a(β_c) = νH/c_s³ a predicted β_c at
 widths 48 and 96.
+
+### W2.3 numbers (2026-11-29, before any run at widths 24, 48 or 96)
+
+`examples/wp2_gain` computes a = ln|R_wall|/ω² from the half-space reflection (`gapmodes::reflection`)
+at ω = 10⁻³. Two facts came out of it before any channel run:
+
+- The slope at β = 0 has a closed form as τ → ½: ∂a/∂β = √3 (q − ⅔)(q + ½), matched to 10⁻⁶ at
+  eleven q from 0.05 to 0.999. It changes sign at q = ⅔: below it, the lag damps the fundamental,
+  which is why q = 0.6 crosses through some other mode.
+- With νH/c_s³ = √3 εH (ε = τ − ½), the linear threshold is β_c ≈ εH / ((q − ⅔)(q + ½)). The
+  curvature of a in β is positive (½∂²a/∂β² ≈ 0.56–0.62 for q = 0.9–0.99), so the full solve
+  gives lower β_c than this.
+
+Predicted β_c, from a(β_c) = νH/c_s³ solved with the full a(β) (leading order in ω):
+
+| w | q | τ | H | β_c | linear form | C = β_c(2q−1)/ε |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 24 | 0.9 | 0.501 | 24.80 | 7.080e-2 | 7.592e-2 | 56.6 |
+| 24 | 0.9 | 0.505 | 24.80 | 2.922e-1 | 3.796e-1 | 46.7 |
+| 24 | 0.99 | 0.501 | 24.98 | 4.989e-2 | 5.185e-2 | 48.9 |
+| 24 | 0.99 | 0.505 | 24.98 | 2.207e-1 | 2.593e-1 | 43.3 |
+| 48 | 0.9 | 0.501 | 48.80 | 1.318e-1 | 1.494e-1 | 105.5 |
+| 48 | 0.9 | 0.505 | 48.80 | 4.967e-1 | 7.469e-1 | 79.5 |
+| 48 | 0.99 | 0.501 | 48.98 | 9.468e-2 | 1.017e-1 | 92.8 |
+| 48 | 0.99 | 0.505 | 48.98 | 3.897e-1 | 5.083e-1 | 76.4 |
+| 96 | 0.9 | 0.501 | 96.80 | 2.389e-1 | 2.963e-1 | 191.1 |
+| 96 | 0.9 | 0.505 | 96.80 | 8.137e-1 | 1.482 | 130.2 |
+| 96 | 0.99 | 0.501 | 96.98 | 1.770e-1 | 2.013e-1 | 173.5 |
+| 96 | 0.99 | 0.505 | 96.98 | 6.642e-1 | 1.007 | 130.2 |
+
+Committed claim: the exact D1Q3 threshold (bisection on the channel map) agrees with this table to
+within 15% at w = 24, 10% at w = 48 and 5% at w = 96, with the error falling as w grows, since the
+neglected terms are O(ω⁴) with ω = πc_s/H. Kill condition: an error that does not fall with w.
+
+This table also revises W2.2 before measurement. Because a is convex in β, C grows more slowly than
+H at ε = 0.005: the predicted C(96)/C(48) is 1.81, 1.64, 1.87 and 1.70 in the order above, so two of
+the four cases are predicted to fall below the [1.8, 2.1] band that W2.2 committed. W2.2 stands as
+written and will be scored as written. This table is the sharper claim.

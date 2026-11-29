@@ -37,6 +37,7 @@ pub mod geometry;
 #[cfg(feature = "gpu")]
 pub mod gpu;
 pub mod lattice;
+pub mod gapmodes;
 pub mod lbm;
 pub mod linalg;
 pub mod machine;
