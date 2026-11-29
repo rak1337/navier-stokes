@@ -449,3 +449,92 @@ one Arnoldi finds.
 
 **Kill criterion, from the plan.** If plain CLI converges under both tests at every reachable Re,
 WP4 becomes one paragraph.
+
+### WP4 results (2026-11-29)
+
+All runs use the 64-bit build. Raw output is in `out/wp4/` (`plain_summary.csv` and
+`plain_t*_re*.txt` for the plain-CLI Re sweep, `tau_spread_L128.csv`, `order_t08.csv`,
+`order_t08_more.csv` and the `arnoldi_*.txt` files).
+
+**Correction to the Arnoldi table.** The Re = 9.47 entry, rerun with a 400-vector Krylov space,
+gives σ = +1.55e-5 (mode residual 4.6e-5), not 1.02e-5. Log-log interpolation of the forward
+rates at Re = 7.69 and 11.2 gives 1.47e-5 there, so the new value is the right one.
+
+**Plain CLI over Re, φ = 0.5, L = 128, τ = 0.52** (Re is the value reached; where plain CLI
+collapsed it is damped CLI's Re at the same force):
+
+| Re | steps | R₂₀₀ < 1e-10 first at | final S | outcome | late growth of S | Arnoldi σ |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0.999 | 152,800 | 80,400 | 1.0e-10 | converged | decays, −1.3e-5 | +2.5e-7 |
+| 2.98 | 183,200 | 78,600 | 1.0e-10 | converged | decays | — |
+| 4.91 | 2M | 76,000 | 6.3e-8 | S fails | +3.58e-6 | 4.7e-6 (interp.) |
+| 7.69 | 2M | 71,600 | 6.9e-3 | S fails | +9.07e-6 | 1.06e-5 (interp.) |
+| 11.2 | 2M | 65,200 | 2.0 | saturates; k wrong ×12 | +2.17e-5 | 2.26e-5 (interp.) |
+| 15.3 | 2M | 61,400 | 2.0 | saturates; k wrong ×25 | +4.53e-5 | 4.54e-5 (interp.) |
+| 19.1 | 1.58M | 58,400 | 2.0 | unhealthy | +7.60e-5 | 7.47e-5 (interp.) |
+| 24.7 | 1.01M | never (min 5.9e-10) | 2.0 | blows up | +1.33e-4 | +1.33e-4 |
+| 31.2 | 0.66M | never (min 5.3e-9) | 2.0 | blows up | — | +2.02e-4 |
+
+At τ = 0.8: Re = 0.1 passes R₂₀₀ at 17,800 steps but S is still 1.55e-10 at 2M (decaying at
+−2.2e-7 per step); Re = 1 passes R₂₀₀ at 18,800 and then S grows at +8.92e-6 (Arnoldi 8.93e-6)
+to 0.14 at 2M. Damped CLI meets both tests at every one of these points.
+
+**W4.1: missed as written.** The measured onset of R₂₀₀-failure at τ = 0.52 lies between
+Re = 19.1 and 24.7. The one-step amplitude at the end of the ramp is 2.2–2.7e-5 at every Re;
+taking that as A₀, as the prediction says, gives Re* < 1, off by more than 10×. The ramp's S is
+mostly decaying transients, not the growing mode. Back-extrapolating the growing part of S to
+the ramp's end gives a seed of about 1e-10 at Re = 5–8 (5e-10 to 9e-8 at higher Re), and A₀ =
+1e-10 gives Re* ≈ 20, inside the measured bracket. That is a post-hoc reading, not a hit.
+
+**W4.2: partly missed.**
+- Plain CLI did meet both tests at τ = 0.52, Re = 1 and 3, both times only just (S = 9.995e-11
+  and 9.996e-11), because the growing mode's own seed is far below 1e-10 there.
+- At Re = 0.1 over τ = 0.51–2 it fails the one-step test at 6 of 7 τ for φ = 0.5 (passing at
+  τ = 0.51) and at 2 of 7 for φ = 0.7 (τ = 0.6 and 2; three of the five passes stop within 0.2%
+  of the threshold).
+- At τ = 0.52 it fails at every Re ≥ 4.9. The O(1) prediction holds: S reaches 7e-3 at
+  Re = 7.7, saturates at Re ≥ 11, and the run is lost from Re = 19.
+- Damped CLI meets both tests everywhere: Re = 0.1–24.7 at τ = 0.52, every τ at Re = 0.1, and
+  every resolution below.
+
+**W4.3: hit.** The late growth rate of S is 0.77–1.02 times the Arnoldi σ (log-log
+interpolated between the Arnoldi points) at every fitted point, and equals it at Re = 24.7
+(τ = 0.52) and Re = 1 (τ = 0.8).
+
+**W4.4: hit at φ = 0.5, partly missed at φ = 0.7.** k/d² at Re = 0.1, L = 128:
+
+| φ | damped CLI spread | MGLI vs damped | Bouzidi spread | ratio |
+| --- | --- | --- | --- | --- |
+| 0.5 | 6.2e-5 | identical (all printed digits) | 6.1e-2 | 1,000 |
+| 0.7 | 3.3e-4 | identical | 2.1e-2 | 63 |
+
+At φ = 0.7 damped CLI's k falls with τ roughly as (τ − ½)² (relative change 1.4e-5, 5.0e-5,
+1.6e-4 and 3.3e-4 at τ = 0.8, 1, 1.5 and 2 against τ = 0.51), which misses the ≤ 1e-4 bound and
+the ≥ 100× ratio, though it meets the plan's ≥ 10×. It is a discretisation error: at L = 256
+the change from τ = 0.52 to 2 is 8.5e-5, 3.9× smaller than at L = 128. Where plain CLI is computed its k equals
+damped CLI's to 3e-9: the same steady state.
+
+**W4.5: order missed (not measurable), Richardson agreement hit.** k/d² at τ = 0.8, Re = 0.1,
+over L = 128–512 (ten resolutions):
+
+| L | 128 | 160 | 192 | 224 | 256 | 288 | 320 | 384 | 448 | 512 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| φ = 0.5, damped (×1e-3) | 3.5993 | 3.5804 | 3.5809 | 3.5785 | 3.5828 | 3.5854 | 3.5877 | 3.5899 | 3.5899 | 3.5901 |
+| φ = 0.5, Bouzidi | 3.6507 | 3.6142 | 3.6039 | 3.5967 | 3.5960 | 3.5963 | 3.5963 | 3.5960 | 3.5946 | 3.5936 |
+| φ = 0.7, damped (×1e-2) | 3.7307 | 3.7307 | 3.7260 | 3.7276 | 3.7284 | 3.7286 | 3.7281 | 3.7296 | 3.7297 | 3.7302 |
+| φ = 0.7, Bouzidi | 3.7491 | 3.7423 | 3.7347 | 3.7344 | 3.7334 | 3.7325 | 3.7314 | 3.7319 | 3.7314 | 3.7315 |
+
+- Damped CLI's k is not monotone in L: the 128–256–512 differences change sign at φ = 0.5, and
+  a fit k∞ + CL^(−p) over all ten points runs to the edge of the p range with an rms scatter of
+  1.5e-3 (φ = 0.5) and 3.5e-4 (φ = 0.7). The scatter, not a power law, sets its error. The
+  disks are fixed in box units, so every link's q changes with L, and the 0.25r gaps are 3–13
+  cells wide; which of these drives the scatter is not established.
+- Bouzidi's error is a smooth, larger trend: 1.6% at L = 128 against damped CLI's 0.19%
+  (φ = 0.5), measured from the extrapolated value.
+- Richardson (p = 2, L = 256 and 512): damped 3.59252e-3, Bouzidi 3.59285e-3 at φ = 0.5
+  (9e-5 apart); 3.73077e-2 and 3.73083e-2 at φ = 0.7 (2e-5 apart). A p = 2 fit over L ≥ 256
+  agrees to 1e-4 and 2e-5. Within 0.5%: hit.
+
+**Kill criterion: not triggered.** Plain CLI fails the one-step test at Re = 0.1 for most τ and
+at every Re ≥ 4.9 (τ = 0.52), and from Re = 11 it gives the wrong permeability by an order of
+magnitude or blows up. Damped CLI gives the CLI steady state in every case.

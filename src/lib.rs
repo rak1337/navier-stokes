@@ -43,6 +43,7 @@ pub mod linalg;
 pub mod machine;
 pub mod mms;
 pub mod perturb;
+pub mod porous;
 pub mod stability;
 pub mod mathtex;
 pub mod output;

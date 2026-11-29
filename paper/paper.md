@@ -18,8 +18,9 @@ lattice Boltzmann method whose steady solution does not depend on the relaxation
 magic parameter [@Ginzburg2003; @Ginzburg2008]. It supports a neutral staggered-momentum
 solution at rest [@Ginzburg2008]. We show that with flow past a curved wall this mode grows, at
 a rate proportional to the square of the flow speed, so that a manufactured-solution test never
-converges and diverges at τ = 2. We remove the mode by taking a fraction β of the halfway
-bounce-back term from the previous time step. The change vanishes at a steady state, so CLI's
+converges and diverges at τ = 2. In a random disk bed it stops plain CLI converging from
+Re ≈ 5 and makes it diverge from Re ≈ 20. We remove the mode by taking a fraction β of the
+halfway bounce-back term from the previous time step. The change vanishes at a steady state, so CLI's
 steady solution and its τ-independence are kept exactly, and it costs one stored value per wall
 link. A free-streaming reflection analysis gives the exact condition β ≤ 4·min(q, 1 − q)/(1 + 2q)
 for a wall link at cut fraction q, which explains an instability of every fixed β at small q and
@@ -63,7 +64,8 @@ This paper makes four contributions.
 3. It derives the exact free-streaming bound on β, which explains an instability of every fixed
    β at small q and large τ, and identifies a second, viscous limit near τ = ½ (§4).
 4. It verifies the resulting q- and τ-dependent default on steady, moving-wall and unsteady flows,
-   and compares it with the full delay, MGULI, MGDLI and the LI+ neighbour lag (§5–§7).
+   and compares it with the full delay, MGULI, MGDLI and the LI+ neighbour lag (§5–§7). In a
+   random disk bed it removes a non-convergence of plain CLI that sets in at Re ≈ 5 (§3, §5).
 
 All results come from the open-source solver `navier-stokes` (Rust, CLI `nsim`); §9 gives the
 commands. The supporting tables, with more cases than are shown here, are in
@@ -144,6 +146,20 @@ larger. Curvature is not needed. A straight channel wall at slope 5/16 drives th
 order, rate ∝ u, and a diagonal wall, with the same cut fraction on every link, drives it at
 second order with a coefficient 7.8 times the annulus one. The flat wall is the only neutral
 case tested: the growth needs a wall cut obliquely by the lattice.
+
+**A porous bed.** Porous media are where CLI's τ-independent permeability matters most. A
+periodic bed of 16 random disks at porosity 0.5 (minimum gap r/4, diameter d = 25.5 cells on a
+128² grid), driven from rest by a ramped body force at τ = 0.52, shows the non-convergence that
+@Ginzburg2023 note at intermediate Re. Matrix-free Arnoldi on
+(I − J)/2 about the damped-CLI steady state, which is CLI's, gives a growing staggered mode at
+every Re: 2.5·10⁻⁷ per step at Re = u_s d/ν = 1, 1.6·10⁻⁵ at 9.5 and 1.33·10⁻⁴ at 25. Runs from
+rest grow at 0.77–1.02 of these rates. A residual over an even interval of 200 steps sees the
+mode only through its growth, and still reaches 10⁻¹⁰ up to Re = 19. The one-step residual stays
+above 10⁻¹⁰ at every Re ≥ 4.9. From Re = 11 the mode saturates within 2·10⁶ steps and the
+permeability comes out 12 to 25 times too small; from Re = 19 the run is lost. At Re = 0.1 the
+one-step test fails at six of seven τ between 0.51 and 2. The damped rule of §2 converges under
+both tests at every point. The staggered mode is therefore enough to explain the reported
+non-convergence, and it appears at Re of order 5, below the intermediate range.
 
 At rest the staggered mode of the closed box is exactly neutral for halfway bounce-back and
 plain CLI at every point tested, as @Ginzburg2008 predict; Bouzidi damps it except at q = ½,
@@ -272,6 +288,15 @@ reach it. The damped rule reaches a residual of 10⁻¹¹ in 20,480 steps at N =
 converges at τ = 2. The Lyapunov exponent on the annulus at N = 64 is negative for every τ and Re
 tested: −2.1·10⁻⁴ to −3.1·10⁻⁴ per step at τ = 0.505–0.52 and −2.3·10⁻³ to −4.1·10⁻³ at τ = 0.8.
 
+**Permeability of a disk bed.** For the bed of §3 at Re = 0.1, L = 128 and τ = 0.51–2, the
+permeability k = νu_s/F of damped CLI varies by 6.2·10⁻⁵ at porosity 0.5 and 3.3·10⁻⁴ at 0.7
+(where it falls roughly as (τ − ½)², and four times less at L = 256); Bouzidi's varies by 6.1% and 2.1%. MGLI gives damped CLI's
+values to every printed digit. Over ten resolutions L = 128–512 at τ = 0.8, damped CLI's k is
+not monotone: it scatters by about 0.15% (porosity 0.5) around its limit, so no order can be
+read from it, while Bouzidi's approaches from above with an error of 1.6% at L = 128. Richardson
+extrapolation from L = 256 and 512 gives 3.5925·10⁻³d² and 3.5929·10⁻³d² for the two rules at
+porosity 0.5, and 3.7308·10⁻²d² for both at 0.7.
+
 **A moving wall.** Circular Couette flow in the same annulus, inner wall rotating at speed U,
 outer wall at rest, has the exact solution u_θ = Ar + B/r. At τ = 0.8 and Re = 5:
 
@@ -364,15 +389,17 @@ not proved. The viscous coefficient 8 is set from channel thresholds at widths 2
 and the curved wall are checked only at the points reported. Near q = 1 the lag is weak by
 construction. All tests are two-dimensional, D2Q9, TRT at Λ = 3/16 (with Λ-independence of the
 staggered diffusivity checked for 1/12 to 1). The Lyapunov estimates run for 60,000 steps and
-only their sign is claimed. We have not read @Ginzburg2003 or the later sections of
-@Ginzburg2008 against these results; @Ginzburg2023 summarise both and describe no partial lag
+only their sign is claimed. The disk bed of §3 and §5 is one realisation of 16 disks; its
+resolution error is a scatter of about 0.15% with no measurable order. We have not read
+@Ginzburg2003 or the later sections of @Ginzburg2008 against these results; @Ginzburg2023 summarise both and describe no partial lag
 on the halfway term.
 
 # 9. Reproducibility
 
 The solver, the tests and every study above are in the `navier-stokes` repository
 (`src/lbm.rs` for the wall rules; `src/mms.rs`, `src/spectrum.rs`, `src/stability.rs` and
-`src/benchmark.rs` for the studies). The spectra need the 64-bit build
+`src/benchmark.rs` for the studies; `src/porous.rs` and `examples/wp4_porous.rs` for the disk
+bed). The spectra need the 64-bit build
 (`cargo build --release --no-default-features --features f64`). Each table in
 `docs/verification.md` §8 ends with the commands that produce it; for example:
 

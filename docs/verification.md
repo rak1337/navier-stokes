@@ -1220,6 +1220,107 @@ NSIM_MMS_COUETTE=1 target/f64/release/nsim study mms --n 32,64,128,256 --walls c
 NSIM_MMS_COUETTE=1 target/f64/release/nsim study mms --n 128 --walls bouzidi --collision trt --tau 0.51,0.6,0.8,1,1.4,2 --re 5 -o out/mms-couette
 ```
 
+### 8.9 A random disk bed
+
+Ginzburg et al. (2023) note that CLI and MR1 "may not converge" at intermediate Re (§8.3). A
+random disk bed is where CLI's τ-independent permeability matters most, and this section tests
+whether the staggered mode stops it converging there.
+
+**Setup** (`src/porous.rs`, `examples/wp4_porous.rs`, 64-bit build).
+- The bed is 16 equal disks in a periodic unit square, at porosity φ = 0.5 or 0.7. They start on
+  a 4 × 4 lattice and take 2,000 hard-disk Monte Carlo sweeps (seed 1), with every surface gap
+  at least r/4.
+- On an L × L grid the diameter is d = 2rL: 25.5 cells at φ = 0.5 and 19.8 at φ = 0.7 for
+  L = 128.
+- TRT at Λ = 3/16. A body force along x ramps from rest over max(2000, (L/8)²/ν) steps. Mass is
+  restored every step. A correction every 8 steps is a period-8 kick whose ω = π part held a
+  neutral one-step oscillation of 2.5e-6 in damped CLI.
+- k = ν u_s/F, with u_s = Σ_fluid u_x/L², is reported as k/d²; Re = u_s d/ν.
+- Two relative residuals over fluid cells: R₂₀₀ = ‖u(t) − u(t − 200)‖/‖u‖, the usual test, and
+  the one-step S = ‖u(t) − u(t − 1)‖/‖u‖. A period-2 mode is invisible to R₂₀₀ except through its
+  growth. Converged means both are below 1e-10.
+
+**The growth rate.** Arnoldi on plain CLI's step (§8.5) about the damped-CLI steady state, which
+is CLI's (φ = 0.5, L = 128):
+
+| τ | Re | u_max | period-2 rate | mode residual | slowest transient |
+| --- | --- | --- | --- | --- | --- |
+| 0.52 | 0.100 | 0.0003 | +4.05e-8 | 8e-9 | — |
+| 0.52 | 0.999 | 0.0029 | +2.53e-7 | 8e-6 | −4.2e-4 |
+| 0.52 | 9.47 | 0.0251 | +1.55e-5 | 5e-5 | −6.2e-4 |
+| 0.52 | 24.7 | 0.0550 | +1.33e-4 | 4e-6 | −1.11e-3 |
+| 0.52 | 31.2 | 0.0658 | +2.02e-4 | 6e-9 | −1.09e-3 |
+| 0.8 | 0.100 | 0.0044 | +7.47e-7 | 3e-6 | −7.9e-4 |
+| 0.8 | 0.999 | 0.0435 | +8.93e-6 | 2e-10 | −9.1e-4 |
+
+The mode grows at every Re. At τ = 0.8 the rate is ∝ Re^1.08, linear as for an oblique wall
+(§8.5). The Re = 9.47 entry needs a 400-vector Krylov space; the default 200 gives 1.02e-5 with
+a residual larger than the rate.
+
+**Plain CLI from rest** (τ = 0.52, at most 2M steps):
+
+| Re | R₂₀₀ < 1e-10 at step | final S | outcome | growth of S | Arnoldi |
+| --- | --- | --- | --- | --- | --- |
+| 1.0 | 80,400 | 1.0e-10 | converged, 152,800 steps | decays | +2.5e-7 |
+| 3.0 | 78,600 | 1.0e-10 | converged, 183,200 steps | decays | — |
+| 4.9 | 76,000 | 6.3e-8 | S fails | +3.58e-6 | 4.7e-6 |
+| 7.7 | 71,600 | 6.9e-3 | S fails | +9.07e-6 | 1.06e-5 |
+| 11.2 | 65,200 | 2.0 | saturates, k/12 | +2.17e-5 | 2.26e-5 |
+| 15.3 | 61,400 | 2.0 | saturates, k/25 | +4.53e-5 | 4.54e-5 |
+| 19.1 | 58,400 | 2.0 | lost at 1.58M | +7.60e-5 | 7.47e-5 |
+| 24.7 | never | 2.0 | diverges at 1.01M | +1.33e-4 | +1.33e-4 |
+| 31.2 | never | 2.0 | diverges at 0.66M | — | +2.02e-4 |
+
+Re is the value reached, or damped CLI's at the same force where plain CLI collapsed. The
+Arnoldi column is interpolated log-log between the rows above it. The forward growth is 0.77–1.02
+of it.
+- At τ = 0.8, Re = 1 grows at +8.92e-6 (Arnoldi 8.93e-6) to S = 0.14 at 2M steps.
+- Re = 0.1 at τ = 0.8 still has S = 1.55e-10 at 2M.
+- At Re = 1 and 3 the start-up S (2.2–2.7e-5 at every Re) is all decaying transients, and the
+  growing mode's own seed is far below 1e-10. Back-extrapolated, that seed is about 1e-10 at
+  Re = 5–8, and with it the time to R₂₀₀-failure gives an onset near Re = 20. The measured onset
+  is between 19.1 and 24.7.
+- Damped CLI meets both tests at every point, in 55,000–81,000 steps.
+
+**τ-independence** (Re = 0.1, L = 128, τ = 0.51, 0.52, 0.6, 0.8, 1, 1.5, 2):
+
+| φ | damped CLI spread of k | MGLI | Bouzidi spread | plain CLI fails S at |
+| --- | --- | --- | --- | --- |
+| 0.5 | 6.2e-5 | same as damped | 6.1e-2 | 6 of 7 τ (passes at 0.51) |
+| 0.7 | 3.3e-4 | same as damped | 2.1e-2 | 2 of 7 τ (0.6, 2) |
+
+Plain CLI's k, where it is computed, equals damped CLI's to 3e-9. At φ = 0.7 damped CLI's k falls
+with τ roughly as (τ − ½)², by 3.3e-4 at τ = 2.
+At L = 256 the change from τ = 0.52 to 2 is 8.5e-5, against 3.3e-4 at L = 128: a factor 3.9
+for a doubling of resolution, so it is a second-order discretisation error, not a τ-dependence of
+the wall rule.
+
+**Resolution** (τ = 0.8, Re = 0.1; k/d²):
+
+| L | 128 | 160 | 192 | 224 | 256 | 288 | 320 | 384 | 448 | 512 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| φ = 0.5, damped (×1e-3) | 3.5993 | 3.5804 | 3.5809 | 3.5785 | 3.5828 | 3.5854 | 3.5877 | 3.5899 | 3.5899 | 3.5901 |
+| φ = 0.5, Bouzidi | 3.6507 | 3.6142 | 3.6039 | 3.5967 | 3.5960 | 3.5963 | 3.5963 | 3.5960 | 3.5946 | 3.5936 |
+| φ = 0.7, damped (×1e-2) | 3.7307 | 3.7307 | 3.7260 | 3.7276 | 3.7284 | 3.7286 | 3.7281 | 3.7296 | 3.7297 | 3.7302 |
+| φ = 0.7, Bouzidi | 3.7491 | 3.7423 | 3.7347 | 3.7344 | 3.7334 | 3.7325 | 3.7314 | 3.7319 | 3.7314 | 3.7315 |
+
+- Damped CLI's k is not monotone in L, so no order can be read from it. A fit k∞ + CL^(−p) leaves
+  an rms scatter of 1.5e-3 (φ = 0.5) and 3.5e-4 (φ = 0.7) at any p. The disks are fixed in box
+  units, so every cut fraction changes with L, and the narrowest gaps are 3–13 cells wide.
+- Bouzidi's error is a smooth trend, 1.6% at L = 128 at φ = 0.5, against damped CLI's 0.19%.
+- Richardson extrapolation (p = 2, L = 256 and 512) gives 3.5925e-3 (damped) and 3.5929e-3
+  (Bouzidi) at φ = 0.5, and 3.7308e-2 for both at φ = 0.7. The two rules agree to 1e-4.
+
+Reproduce (64-bit build):
+
+```bash
+cargo build --release --no-default-features --features f64 --target-dir target/f64 --example wp4_porous
+target/f64/release/examples/wp4_porous arnoldi 0.5 128 0.52 10 0.0036 400
+target/f64/release/examples/wp4_porous sweep 0.5 128 0.52 1,3,5,8,12,17,22,30,40 cli
+for t in 0.51 0.52 0.6 0.8 1 1.5 2; do target/f64/release/examples/wp4_porous run 0.7 128 $t 0.1 cli-damped,mgli,bouzidi,cli 0.0373; done
+for L in 128 160 192 224 256 288 320 384 448 512; do target/f64/release/examples/wp4_porous run 0.5 $L 0.8 0.1 cli-damped,bouzidi; done
+```
+
 ## 9. Open items
 
 * Steady lift in 2D-1 converges at order 1.7 only. The reference lies inside its GCI of 3.6%, but
@@ -1244,6 +1345,9 @@ NSIM_MMS_COUETTE=1 target/f64/release/nsim study mms --n 128 --walls bouzidi --c
   slower than Bouzidi's at τ = 0.505–0.52 (§8.7). Damped, but not strongly.
 * Ginzburg & d'Humières (2003) and Marson's thesis have not been read against §8.2–8.3
   (§8.3, "Prior-art search").
+* The disk bed of §8.9 is one realisation of 16 disks. Damped CLI's resolution error there is a
+  scatter of about 0.15% with no measurable order; whether the changing cut fractions or the
+  3–13-cell gaps cause it is not established.
 * The rotating-cylinder forces (§8.8) omit the moving wall's own momentum, so they compare
   rules with each other, not with a reference.
 * The GPU solver has staircase walls only, so the studio does not reproduce §4's Bouzidi
