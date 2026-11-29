@@ -125,11 +125,22 @@ and hardly depends on Λ (7.0·10⁻⁶ to 7.9·10⁻⁶ at Re = 5 for Λ from 1
 **The spectrum.** The Jacobian of one step about the converged state, over the populations and
 the lagged wall history, is built by central differences (exact to about 10⁻¹² because the step
 is at most quadratic in f) and all its eigenvalues computed. At N = 16, τ = 0.8 (1,116 unknowns),
-plain CLI has one growing mode near −1 (at Re = 2 a complex-conjugate pair 8.5·10⁻⁶ off the
-real axis), with rate 3.16·10⁻⁶, 1.26·10⁻⁵, 4.99·10⁻⁵ and
+plain CLI has one growing mode near −1 (a complex-conjugate pair, 8.5·10⁻⁶ off the real axis
+at Re = 2), with rate 3.16·10⁻⁶, 1.26·10⁻⁵, 4.99·10⁻⁵ and
 1.94·10⁻⁴ at Re = 0.5, 1, 2 and 4: a factor four per doubling of u. Flow along a flat wall does
 not drive it: in a flat channel at q = 0.3, plain CLI keeps |λ| = 1 to 4·10⁻¹² for Poiseuille
-flows up to u = 0.08. The growth needs a wall whose cut fractions vary along the boundary.
+flows up to u = 0.08.
+
+At rest the eigenvalue −1 is double and semisimple. Its two modes are global staggered-momentum
+fields, jx ∝ (−1)^x and jy ∝ (−1)^y, uniform over the fluid, not wall modes. Degenerate
+perturbation theory in the flow strength s reduces the problem to the 2 × 2 matrix
+−I + sM₁ + s²M₂. The annulus mirror makes the spectrum even in s, and in this geometry M₁
+vanishes. The eigenvalues of M₂ then give the dense rates to within 0.1–4% over Re = 0.5–4.
+The wall cells supply 91% of M₂, as the small difference of two terms each about eight times
+larger. Curvature is not needed. A straight channel wall at slope 5/16 drives the mode at first
+order, rate ∝ u, and a diagonal wall, with the same cut fraction on every link, drives it at
+second order with a coefficient 7.8 times the annulus one. The flat wall is the only neutral
+case tested: the growth needs a wall cut obliquely by the lattice.
 
 At rest the staggered mode of the closed box is exactly neutral for halfway bounce-back and
 plain CLI at every point tested, as @Ginzburg2008 predict; Bouzidi damps it except at q = ½,

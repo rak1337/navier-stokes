@@ -738,12 +738,12 @@ iteration to 1e-4 (`spectrum_matches_power_iteration`).
 
 **Flow along a flat wall does not drive the mode.** In the channel (width 12, q = 0.3, τ = 0.8)
 plain CLI keeps |λ| = 1 to 4e-12 for Poiseuille flows up to u = 0.08, and the damped CLI and
-Bouzidi rates (−7.32e-3) do not move with the flow. The u² growth of §8.2 needs a curved wall,
-where the cut fractions vary along the boundary.
+Bouzidi rates (−7.32e-3) do not move with the flow. A wall that is not aligned with a lattice
+axis does drive it, straight or curved (see "Why it grows" below).
 
 **In the annulus its rate is ∝ u².** At N = 16, τ = 0.8 (1,116 unknowns), plain CLI has one
-growing mode near −1 whose rate scales as u_max². At Re = 2 it is a complex-conjugate pair,
-arg λ = ±(π − 8.5e-6), not a real eigenvalue:
+growing mode near −1 whose rate scales as u_max². At every Re below it is a complex-conjugate
+pair, not a real eigenvalue (at Re = 2, arg λ = ±(π − 8.5e-6)):
 
 | Re | Plain CLI, period-2 rate | Mass mode rate |
 | ---: | ---: | ---: |
@@ -783,6 +783,33 @@ the branch is 1.8e-6 below the leading one, and a Krylov dimension of 500 is nee
 cargo build --release --no-default-features --features f64 --target-dir target/f64
 for n in 32 64; do NSIM_MMS_ARNOLDI=cli target/f64/release/nsim study mms --n $n --walls cli-damped --collision trt --tau 0.8 --re 5 -o out/wp3; done
 NSIM_ARNOLDI_KRYLOV=500 NSIM_MMS_ARNOLDI=cli target/f64/release/nsim study mms --n 128 --walls cli-damped --collision trt --tau 0.8 --re 5 -o out/wp3
+```
+
+**Why it grows.** At rest, plain CLI has λ = −1 exactly twice, semisimple, on the annulus at
+N = 16, τ = 0.8. The two modes are global staggered-momentum fields, jx ∝ (−1)^x and
+jy ∝ (−1)^y, of equal amplitude on every fluid cell, not wall modes. `src/perturb.rs` expands
+the Jacobian in the signed flow strength s, J = J₀ + sJ₁ + s²J₂, and takes the eigenvalues that
+leave −1 from the 2 × 2 matrix −I + sM₁ + s²M₂. Here M₁ = LᵀJ₁R and M₂ = LᵀJ₂R + LᵀJ₁SJ₁R, where
+L and R span the left and right eigenspaces and S J₁R is found by one bordered solve. In the
+annulus M₁ = 0 to 1.5e-12. M₂ has eigenvalues (−1.26379e-5 ± 2.40147e-6 i) per Re², which gives
+the dense rates of the table above to 0.08%, 0.32%, 1.2% and 4.2% at Re = 0.5–4. Most of M₂
+comes from J₁SJ₁. 91% comes from wall cells, as the difference of their interpolated-link rows
+(+1.01e-4) and their other rows (−1.13e-4).
+
+A straight wall drives the mode too. Take a channel of height 7.3 between parallel walls at
+slope rise/16, periodic over 16 cells, at τ = 0.8. The flat wall (rise 0) stays at |λ| = 1 to
+4e-12. At rise 5, M₁ has a real pair ±4.0e-3 per unit peak speed, so the rate grows ∝ u: 5.6e-5
+at a target peak of 0.02, peak 0.0139. On the diagonal (rise 16), every link has the same cut
+fraction. With the walls placed so that M₁ = 0, the rate is ∝ u² with M₂ = 0.170 per u_max²,
+7.8 times the annulus coefficient (0.0219). So the growth needs a wall that the lattice cuts
+obliquely, not curvature or varying q. It is ∝ u² only when a symmetry removes the first-order
+term, as in the annulus. The second-order prediction matches the dense spectra to 1.1% at
+u = 0.04 in every channel (`paper/predictions.md`, WP1).
+
+```bash
+cargo build --release --no-default-features --features f64 --target-dir target/f64 --examples
+target/f64/release/examples/wp1_shift 16 0.8 0.5
+target/f64/release/examples/wp1_channel_shift 16 7.3 16 -3.65 0.8 0.005
 ```
 
 **How fast the lag damps the mode.** In the channel at q = 0.3, τ = 0.8, the period-2 rate is:

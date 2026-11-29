@@ -41,6 +41,7 @@ pub mod lbm;
 pub mod linalg;
 pub mod machine;
 pub mod mms;
+pub mod perturb;
 pub mod stability;
 pub mod mathtex;
 pub mod output;

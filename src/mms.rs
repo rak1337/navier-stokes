@@ -114,6 +114,13 @@ fn d2(f: impl Fn(f64) -> f64, x: f64, h: f64) -> f64 {
 /// Run the annulus on an n × n box at relaxation time τ and Reynolds number `re`, until the
 /// velocity changes by less than `tol` (relative) over n²/8 steps, or `max_steps`.
 pub fn annulus(n: usize, walls: Walls, collision: Collision, tau: f64, re: f64, tol: f64, max_steps: u64) -> MmsPoint {
+    annulus_base(n, walls, collision, tau, re, tol, max_steps).0
+}
+
+/// [`annulus`], also returning the solver in its final state, for linearisation about it
+/// (`crate::perturb`). A negative `re` reverses the field: its force is the exact one for
+/// u → −u, since only the viscous part changes sign. `re` = 0 is the rest state.
+pub fn annulus_base(n: usize, walls: Walls, collision: Collision, tau: f64, re: f64, tol: f64, max_steps: u64) -> (MmsPoint, Lbm) {
     let nf = n as f64;
     let (c, r1, r2) = (0.5 * nf, R1 * nf, R2 * nf);
     let g = r2 - r1;
@@ -160,7 +167,7 @@ pub fn couette(n: usize, walls: Walls, collision: Collision, tau: f64, re: f64, 
         let r = ((x - c).powi(2) + (y - c).powi(2)).sqrt();
         r < r1 || r > r2
     };
-    solve(n, &field, g, c, 1.0, Some(inside), true, walls, collision, tau, re, tol, max_steps)
+    solve(n, &field, g, c, 1.0, Some(inside), true, walls, collision, tau, re, tol, max_steps).0
 }
 
 /// A wall-free check of the forcing alone: ψ = sin ξ sin η (1 + 0.3 cos ξ) on a periodic n × n
@@ -175,7 +182,7 @@ pub fn periodic(n: usize, collision: Collision, tau: f64, re: f64, tol: f64, max
         }
     }
     let g = n as f64 / std::f64::consts::TAU;
-    solve(n, &field, g, 0.0, vmax, None::<fn(f64, f64) -> bool>, false, Walls::Staircase, collision, tau, re, tol, max_steps)
+    solve(n, &field, g, 0.0, vmax, None::<fn(f64, f64) -> bool>, false, Walls::Staircase, collision, tau, re, tol, max_steps).0
 }
 
 /// Shared driver: the flow is `field` in coordinates ξ = (x − c)/g, with peak speed `vmax` at
@@ -196,7 +203,7 @@ fn solve<P: Fn(f64, f64) -> f64>(
     re: f64,
     tol: f64,
     max_steps: u64,
-) -> MmsPoint {
+) -> (MmsPoint, Lbm) {
     let nu = (tau - 0.5) / 3.0;
     // U = Re ν / g, and the field amplitude that gives that peak speed.
     let u_max = re * nu / g;
@@ -221,7 +228,8 @@ fn solve<P: Fn(f64, f64) -> f64>(
             let (xs, ys) = ((px - c) / g, (py - c) / g);
             let v = field.vel(xs, ys);
             exact[k] = [amp * v[0], amp * v[1]];
-            let f = field.force(xs, ys, nu_s);
+            // At rest (amp = 0) the force is zero; ν̂ would be infinite.
+            let f = if amp == 0.0 { [0.0; 2] } else { field.force(xs, ys, nu_s) };
             force[k] = [(amp * amp / g * f[0]) as Real, (amp * amp / g * f[1]) as Real];
         }
     }
@@ -403,7 +411,7 @@ fn solve<P: Fn(f64, f64) -> f64>(
             eprintln!("warning: arnoldi did not converge (estimate {:.1e} > {:.0e}); raise NSIM_ARNOLDI_KRYLOV", m.estimate, opt.tol);
         }
     }
-    MmsPoint {
+    let point = MmsPoint {
         n,
         walls,
         collision,
@@ -416,7 +424,8 @@ fn solve<P: Fn(f64, f64) -> f64>(
         rho_dev,
         residual,
         seconds,
-    }
+    };
+    (point, l)
 }
 
 fn vel(l: &Lbm) -> Vec<[f64; 2]> {

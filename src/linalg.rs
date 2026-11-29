@@ -197,6 +197,140 @@ pub fn eigenvalues(a: &[f64], n: usize) -> Vec<C64> {
     eig
 }
 
+/// LU factors of a row-major `n × n` matrix, with partial pivoting, for repeated solves.
+pub struct Lu {
+    n: usize,
+    a: Vec<f64>,
+    piv: Vec<usize>,
+}
+
+impl Lu {
+    /// Factor `a`. Returns `None` if a pivot is exactly zero.
+    pub fn new(mut a: Vec<f64>, n: usize) -> Option<Lu> {
+        let mut piv = vec![0; n];
+        for k in 0..n {
+            let p = (k..n).max_by(|&i, &j| a[i * n + k].abs().partial_cmp(&a[j * n + k].abs()).unwrap()).unwrap();
+            piv[k] = p;
+            if p != k {
+                for j in 0..n {
+                    a.swap(k * n + j, p * n + j);
+                }
+            }
+            let d = a[k * n + k];
+            if d == 0.0 {
+                return None;
+            }
+            let (top, rest) = a.split_at_mut((k + 1) * n);
+            let row_k = &top[k * n..];
+            for row in rest.chunks_mut(n) {
+                let f = row[k] / d;
+                row[k] = f;
+                if f != 0.0 {
+                    for j in k + 1..n {
+                        row[j] -= f * row_k[j];
+                    }
+                }
+            }
+        }
+        Some(Lu { n, a, piv })
+    }
+
+    /// Solve A x = b in place.
+    pub fn solve(&self, b: &mut [f64]) {
+        let (n, a) = (self.n, &self.a);
+        for k in 0..n {
+            b.swap(k, self.piv[k]);
+        }
+        for i in 0..n {
+            let s: f64 = (0..i).map(|j| a[i * n + j] * b[j]).sum();
+            b[i] -= s;
+        }
+        for i in (0..n).rev() {
+            let s: f64 = (i + 1..n).map(|j| a[i * n + j] * b[j]).sum();
+            b[i] = (b[i] - s) / a[i * n + i];
+        }
+    }
+}
+
+/// Numerical null space of the row-major `rows × cols` matrix `a`, by Householder QR with column
+/// pivoting (Golub & Van Loan §5.4.2). The rank is the number of diagonal entries of R above
+/// `rtol`·|R₀₀|. Returns the diagonal of R (its decay shows how clear the rank gap is) and an
+/// orthonormal basis of the null space, one vector per column beyond the rank.
+pub fn null_space(a: &[f64], rows: usize, cols: usize, rtol: f64) -> (Vec<f64>, Vec<Vec<f64>>) {
+    // Work column-major: each column contiguous.
+    let mut c: Vec<Vec<f64>> = (0..cols).map(|j| (0..rows).map(|i| a[i * cols + j]).collect()).collect();
+    let mut perm: Vec<usize> = (0..cols).collect();
+    let steps = rows.min(cols);
+    let mut diag = Vec::with_capacity(steps);
+    for k in 0..steps {
+        let norms: Vec<f64> = c[k..].iter().map(|v| v[k..].iter().map(|x| x * x).sum::<f64>()).collect();
+        let p = k + (0..norms.len()).max_by(|&i, &j| norms[i].partial_cmp(&norms[j]).unwrap()).unwrap();
+        c.swap(k, p);
+        perm.swap(k, p);
+        let alpha = norms[p - k].sqrt();
+        let x0 = c[k][k];
+        let beta = if x0 >= 0.0 { -alpha } else { alpha };
+        diag.push(beta);
+        if alpha == 0.0 {
+            continue;
+        }
+        let mut v: Vec<f64> = c[k][k..].to_vec();
+        v[0] -= beta;
+        let vv: f64 = v.iter().map(|x| x * x).sum();
+        c[k][k] = beta;
+        for x in c[k][k + 1..].iter_mut() {
+            *x = 0.0;
+        }
+        if vv == 0.0 {
+            continue;
+        }
+        use rayon::prelude::*;
+        c[k + 1..].par_iter_mut().for_each(|col| {
+            let d: f64 = v.iter().zip(&col[k..]).map(|(a, b)| a * b).sum::<f64>() * 2.0 / vv;
+            for (x, vi) in col[k..].iter_mut().zip(&v) {
+                *x -= d * vi;
+            }
+        });
+    }
+    let r00 = diag.first().map_or(0.0, |d| d.abs());
+    let rank = diag.iter().take_while(|d| d.abs() > rtol * r00).count();
+    // Null vectors: R₁₁ y = −R₁₂ e_j, x = P [y; e_j].
+    let mut basis = Vec::new();
+    for j in rank..cols {
+        let mut y = vec![0.0; rank];
+        for i in (0..rank).rev() {
+            let mut s = -c[j][i];
+            for t in i + 1..rank {
+                s -= c[t][i] * y[t];
+            }
+            y[i] = s / c[i][i];
+        }
+        let mut x = vec![0.0; cols];
+        for i in 0..rank {
+            x[perm[i]] = y[i];
+        }
+        x[perm[j]] = 1.0;
+        basis.push(x);
+    }
+    // Orthonormalise (modified Gram–Schmidt, twice).
+    for i in 0..basis.len() {
+        for _ in 0..2 {
+            for t in 0..i {
+                let d: f64 = basis[i].iter().zip(&basis[t]).map(|(a, b)| a * b).sum();
+                let bt = basis[t].clone();
+                for (x, b) in basis[i].iter_mut().zip(&bt) {
+                    *x -= d * b;
+                }
+            }
+        }
+        let nrm = basis[i].iter().map(|x| x * x).sum::<f64>().sqrt();
+        for x in basis[i].iter_mut() {
+            *x /= nrm;
+        }
+    }
+    (diag, basis)
+}
+
 /// Largest modulus among `eig`.
 pub fn spectral_radius(eig: &[C64]) -> f64 {
     eig.iter().fold(0.0, |m, z| m.max(z.abs()))
@@ -276,5 +410,32 @@ mod tests {
         }
         let logdet_e: f64 = e.iter().map(|z| z.abs().ln()).sum();
         assert!((logdet - logdet_e).abs() < 1e-8, "{logdet} vs {logdet_e}");
+    }
+    #[test]
+    fn lu_solves_and_null_space_finds_kernel() {
+        let n = 40;
+        let mut s = 0x2545F4914F6CDD1Du64;
+        let mut rnd = || {
+            s ^= s << 13;
+            s ^= s >> 7;
+            s ^= s << 17;
+            (s >> 11) as f64 / (1u64 << 53) as f64 - 0.5
+        };
+        let a: Vec<f64> = (0..n * n).map(|_| rnd()).collect();
+        let x: Vec<f64> = (0..n).map(|_| rnd()).collect();
+        let mut b: Vec<f64> = (0..n).map(|i| (0..n).map(|j| a[i * n + j] * x[j]).sum()).collect();
+        Lu::new(a.clone(), n).unwrap().solve(&mut b);
+        assert!(b.iter().zip(&x).all(|(p, q)| (p - q).abs() < 1e-10));
+        // Rank n − 3: A = U Vᵀ with U, V of n − 3 columns.
+        let k = n - 3;
+        let u: Vec<f64> = (0..n * k).map(|_| rnd()).collect();
+        let v: Vec<f64> = (0..n * k).map(|_| rnd()).collect();
+        let m: Vec<f64> = (0..n * n).map(|e| (0..k).map(|t| u[(e / n) * k + t] * v[(e % n) * k + t]).sum()).collect();
+        let (diag, basis) = null_space(&m, n, n, 1e-10);
+        assert_eq!(basis.len(), 3, "{:?}", &diag[k - 2..]);
+        for z in &basis {
+            let r = (0..n).map(|i| (0..n).map(|j| m[i * n + j] * z[j]).sum::<f64>().abs()).fold(0.0, f64::max);
+            assert!(r < 1e-12, "{r}");
+        }
     }
 }

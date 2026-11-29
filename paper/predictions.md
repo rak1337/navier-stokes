@@ -99,3 +99,100 @@ cutting the lattice at a slope that is not a lattice direction, where q varies a
 a channel with both walls at slope 5/16 in a 16-periodic box, driven along the walls. The flat
 channel (constant q) staying neutral is the control (`docs/verification.md` §8.5). If the
 tilted channel stays neutral, the mechanism is curvature, and the paper says that instead.
+
+### WP1 results (2026-11-29)
+
+Tools: `src/perturb.rs` (eigenspace, expansion, shift, tilted channel), `src/linalg.rs`
+(`Lu`, `null_space`), `examples/wp1_shift.rs`, `examples/wp1_tilted.rs` and
+`examples/wp1_channel_shift.rs`. J₁ and J₂ are fourth-order central differences of Jacobians
+at s = 0, ±a, ±2a (a = 0.5 in Re for the annulus, 0.005 in target peak speed for the channel).
+The 64-bit build:
+
+```bash
+cargo build --release --no-default-features --features f64 --target-dir target/f64 --examples
+target/f64/release/examples/wp1_shift 16 0.8 0.5
+target/f64/release/examples/wp1_tilted 16 7.3 0.8
+target/f64/release/examples/wp1_channel_shift 16 7.3 5 0.3137 0.8 0.005
+```
+
+**W1.1: hit.** The spectra of J(+a) and J(−a) agree to 2.4e-11 (nearest-match distance).
+
+**W1.2: hit, and stronger than predicted.** M₁ = 0 to 1.5e-12 entrywise, so its eigenvalues
+are both zero, not ±iμ. The mirror alone does not force this: the channel below has a symmetry
+with the same effect on the spectrum and still has a real ±μ. What else makes M₁ vanish in the
+annulus is open.
+
+**W1.3: rates hit, phase missed.** M₂ = LᵀJ₂R + LᵀJ₁SJ₁R per Re² is
+[−1.4979e-5, −4.4751e-6; 2.5134e-6, −1.0297e-5], with eigenvalues −1.26379e-5 ± 2.40147e-6 i.
+The direct term LᵀJ₂R is [−1.908e-6, 2.127e-6; 2.115e-6, 4.80e-7]. So most of M₂ comes from
+the first-order coupling to the rest of the spectrum, J₁SJ₁, and not from J₂.
+
+| Re | predicted rate | dense rate | rate error | predicted π − arg λ | dense π − arg λ |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 0.5 | 3.15947e-6 | 3.15690e-6 | 0.08% | 6.004e-7 | 5.962e-7 |
+| 1 | 1.26378e-5 | 1.25971e-5 | 0.32% | 2.401e-6 | 2.334e-6 |
+| 2 | 5.05504e-5 | 4.99314e-5 | 1.24% | 9.605e-6 | 8.456e-6 |
+| 4 | 2.02187e-4 | 1.94000e-4 | 4.2% | 3.842e-5 | 1.016e-5 |
+
+All four rates are within 5%. The errors grow about 4× per doubling of Re, as an O(s⁴)
+remainder should. The theory predicts a complex pair at every Re, and the dense spectra have
+one at every Re: hit. At Re = 2 the arg offset is 13.6% high against the 10% allowed: miss. The
+offset is the small imaginary part of a nearly real pair, so it carries the remainder with less
+headroom than the rate.
+
+**W1.4: miss.** The two rest modes are not wall modes. Each region's Gram matrix is a multiple
+of the identity, with exactly the region's share of the cells: inner 44/124, outer 72/124 and
+bulk 8/124. The modes are global staggered-momentum fields, jx ∝ (−1)^x and jy ∝ (−1)^y, of
+uniform amplitude on every fluid cell (|mean| = rms = 0.1796). The density and the other
+momentum component are below 1e-11, and the wall history carries none of the weight. The "one
+neutral mode per wall" picture is wrong.
+
+**Where M₂ comes from.** The row split of μ (the eigenvalue of M₂ per Re², real part, the same
+for both conjugates) is:
+
+| rows | contribution |
+| --- | ---: |
+| wall-link rows of wall cells | +1.0149e-4 |
+| other rows of wall cells | −1.1299e-4 |
+| bulk cells | −1.14e-6 |
+| history | 0 |
+| total | −1.2638e-5 |
+
+About 91% of the total comes from wall cells. It is the small remainder of two terms eight times
+larger, so a model that keeps only the interpolated links gets even the sign wrong. The mode is
+global, but the wall drives it.
+
+**W1.5: hit on the main claim, miss on the scaling and on the stated mechanism.** The test used a
+channel of height 7.3 between two parallel walls, τ = 0.8, periodic over 16 cells, driven along
+the walls. A wall at slope rise/16 has lower edge y = (rise/16)·x + b. Rates are ln|λ| of the
+leading period-2 eigenvalue. The prediction from `wp1_channel_shift` (columns 3–5) agrees with the
+dense spectrum to 0.2% at u = 0.01 and to 1.1% at u = 0.04 in every case.
+
+| rise | b | unknowns | M₁ eigenvalues (per u) | M₂ eigenvalues (per u²) | dense rate at u = 0.02 |
+| ---: | ---: | ---: | --- | --- | ---: |
+| 0 | 0.3137 | 1,152 | — | — | below 4e-12 |
+| 5 | 0.3137 | 1,053 | −2.761e-3, +2.444e-3 | −1.73e-4, +1.589e-3 | +5.477e-5 |
+| 5 | −3.65 | 1,044 | ±2.815e-3 | +2.85e-5, +1.387e-3 | +5.600e-5 |
+| 16 | 0.3137 | 1,008 | ±8.58e-4 | −0.1627, +0.1116 | +6.748e-5 |
+| 16 | −3.65 | 1,008 | 0 (1e-10) | −0.1628, +0.1117 | +6.494e-5 |
+
+Here u is the target peak speed. The measured peak is 0.695 of it at rise 5 and 0.978 at
+rise 16.
+
+* A straight tilted wall drives the mode, so curvature is not needed.
+* At slope 5/16 the growth is ∝ u, not u² as predicted. M₁ has a real pair ±μ, and the
+  b = −3.65 channel is symmetric under point inversion through a cell corner, which reverses the
+  flow. So the spectrum is even in u (the u = ±0.02 rates agree to all digits) but still grows
+  at first order.
+* The diagonal wall has the same cut fraction on every link, and it grows the fastest: ∝ u² once
+  M₁ vanishes (b = −3.65), with M₂ = 0.163 per target u², or 0.170 per peak u². That is 7.8× the
+  annulus at N = 16, whose 1.2638e-5 per Re² is 0.0219 per u_max².
+* The stated mechanism, variation of q along the wall, is wrong. The flat wall is the only
+  neutral case. What the growing cases share is a wall that is not aligned with a lattice axis,
+  so the flow crosses the interpolated links obliquely.
+
+**Consequences for the paper.** The mode is a global staggered-momentum mode at rest, and any
+wall not aligned with a lattice axis couples it to the flow. A wall without a mirror symmetry
+that keeps M₁ at zero makes the growth ∝ u. So the u² law of the annulus is a property of its
+symmetry, not of plain CLI. This also bears on the WP3 finding that rate/u_max² is not constant
+in N: as the grid changes, so does the balance of the two cancelling wall-cell terms.
