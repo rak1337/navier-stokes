@@ -56,3 +56,46 @@ and then 5.6× per doubling. So "rate ∝ u²" holds at a fixed grid (the N = 16
 not across grids at fixed Re, and the coefficient depends on the grid's set of cut fractions.
 WP1's prediction 2 should be stated at a fixed N. WP1 should also test whether the
 coefficient follows the spread of q along the wall, which changes irregularly with N.
+
+## WP1. Why the mode grows with flow
+
+Written 2026-11-29, after measuring only the rest Jacobian J₀ and before computing any J₁ or J₂.
+
+**Already measured (method step, not a prediction).** On the N = 16 annulus at rest, τ = 0.8
+(1,116 unknowns), plain CLI has two eigenvalues within 2e-11 of −1. The pivoted QR of J₀ + I
+drops by eight decades at rank 1,114 (2.3e-10 against 2.4e-2 before it), so the geometric
+multiplicity is 2. The left and right null spaces have a well-conditioned LᵀR (its smallest
+pivot is 1.0), so λ = −1 is semisimple, not a Jordan block. The next branch modes are a
+degenerate pair at −0.99598. So the theory is degenerate: the eigenvalues that leave −1 are
+those of the 2 × 2 matrix −I + s M₁ + s² M₂, with M₁ = LᵀJ₁R and M₂ = LᵀJ₂R + LᵀJ₁SJ₁R
+(`src/perturb.rs`), where s is the signed Reynolds number. This explains the complex pair at
+Re = 2 (W3.1): two eigenvalues interact.
+
+**A symmetry.** The lattice annulus is invariant under the mirror x → N − x, which maps cell
+centres to cell centres and the curved wall to itself. The manufactured stream function has
+g(π − θ) = g(θ), so ψ is even in x, and the mirror maps the field (u, v) to (−u, −v). Its force
+is then exactly the force for −s. So the mirror P gives P J(s) P⁻¹ = J(−s), and the spectrum is
+even in s.
+
+**W1.1 (symmetry).** The dense spectra of J(+a) and J(−a) at Re = ±0.5 agree to 1e-10. On the
+eigenspace of −1, P M₁ P⁻¹ = −M₁, so the eigenvalues of M₁ come as ±μ or are both zero.
+
+**W1.2 (no first-order growth).** The eigenvalues of M₁ have zero real part, to below 1e-6 of
+‖M₁‖ (or M₁ = 0). A real ±μ would make one mode grow at a rate ∝ u, and the measured rates grow
+by a factor 3.9–4.0 per doubling of u.
+
+**W1.3 (second order reproduces the rates).** The largest |λ| of −I + s M₁ + s² M₂ gives the
+dense plain-CLI rates at N = 16, τ = 0.8 (3.16e-6, 1.26e-5, 4.99e-5 and 1.94e-4 at Re = 0.5, 1,
+2 and 4) within 5% each. It also predicts which of these are a complex pair, and at Re = 2 it
+gives arg λ = ±(π − 8.5e-6) within 10%.
+
+**W1.4 (where the two modes live).** Each of the two rest modes is concentrated on one wall:
+more than 90% of |r|² lies within two cells of the inner circle for one and of the outer circle
+for the other. If they are both spread over both walls, the "one neutral mode per wall" picture
+is wrong.
+
+**W1.5 (cut-fraction variation, not curvature).** Plain CLI grows ∝ u² along a straight wall
+cutting the lattice at a slope that is not a lattice direction, where q varies along the wall:
+a channel with both walls at slope 5/16 in a 16-periodic box, driven along the walls. The flat
+channel (constant q) staying neutral is the control (`docs/verification.md` §8.5). If the
+tilted channel stays neutral, the mechanism is curvature, and the paper says that instead.
