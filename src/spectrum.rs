@@ -28,8 +28,13 @@ const MARGIN: usize = 2;
 /// A channel of `width` fluid cells between two flat walls normal to x, at wall distance `q`
 /// on both sides, three cells long and periodic in y, at rest.
 pub fn channel_lbm(width: usize, q: f64, walls: Walls, collision: Collision, tau: f64) -> Lbm {
+    channel_lbm_period(width, q, walls, collision, tau, 3)
+}
+
+/// [`channel_lbm`] with `ny` cells along the walls, so that the modes with wavenumber 2πm/ny
+/// along the walls are present.
+pub fn channel_lbm_period(width: usize, q: f64, walls: Walls, collision: Collision, tau: f64, ny: usize) -> Lbm {
     let nx = width + 2 * MARGIN;
-    let ny = 3;
     let (x_lo, x_hi) = (MARGIN as f64 + 0.5 - q, (MARGIN + width - 1) as f64 + 0.5 + q);
     let inside = move |x: f64, _y: f64| !(x > x_lo && x < x_hi);
     let nu = (tau - 0.5) / 3.0;

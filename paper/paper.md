@@ -23,10 +23,13 @@ bounce-back term from the previous time step. The change vanishes at a steady st
 steady solution and its τ-independence are kept exactly, and it costs one stored value per wall
 link. A free-streaming reflection analysis gives the exact condition β ≤ 4·min(q, 1 − q)/(1 + 2q)
 for a wall link at cut fraction q, which explains an instability of every fixed β at small q and
-large τ. Near τ = ½ a narrow-gap acoustic mode sets a second, viscous limit
-β ≲ 11.6 (τ − ½)/(2q − 1) on links with q > ½, found from exact spectra. The default lag
-β = min(¼, 2q, 1 − q, 8(τ − ½)/(2q − 1)) is damped at every rest configuration tested, from
-τ = 0.5001 to 32, and on a manufactured curved-wall flow, a rotating-wall Couette flow, the
+large τ. Near τ = ½ the sound modes of a narrow gap set a second, viscous limit. For modes
+uniform along a flat wall the scheme reduces exactly to D1Q3, and a balance of wall gain against
+bulk attenuation predicts the threshold of wide gaps to 0.1%. For q ≥ 0.7 the limit is
+β ≳ 11.2 (τ − ½)/(2q − 1), set by 3- and 4-cell gaps. The default lag
+β = min(¼, 2q, 1 − q, 8(τ − ½)/(2q − 1)) is damped in channels and boxes at rest from τ = 0.5001
+to 32, with one exception: a 3-cell gap at τ ≥ 16 with q ≲ 0.01, where plain CLI also grows. It is
+also damped on a manufactured curved-wall flow, a rotating-wall Couette flow, the
 unsteady cylinder benchmark 2D-2, a rotating cylinder and an aerofoil at 20° incidence. It is
 compared with the prior remedies: the full one-step delay, which diverges at τ ≤ 0.6, and the
 corrected interpolations MGULI and MGDLI, each of which is unstable on one side of q = ½.
@@ -195,26 +198,58 @@ arg λ ≈ ±0.12π, ±0.065π and ±0.045π at widths 4, 8 and 12, a period of 
 sound across the gap, not the staggered mode. The 1 − q cap of (3), from the low-frequency branch
 of (5), damps all but one of these cases.
 
-The smallest fixed β that makes a q > ½ channel grow, bisected over widths 2–24:
+*Reduction.* For modes uniform along a flat wall, the D2Q9 TRT channel is exactly D1Q3 BGK at
+the same τ, for every Λ. Summing over each value of the normal velocity gives the D1Q3 weights
+⅔, ⅙, ⅙ with c_s² = ⅓. The only odd moment of D1Q3 is the conserved momentum, so Λ drops out.
+All links of a flat wall share q, so rule (2) maps unchanged. The D1Q3 map, of dimension 3w + 2
+for a w-cell gap, has its eigenvalues in the D2Q9 spectrum to 10⁻¹⁰.
 
-| q | τ = 0.5001 | τ = 0.501 | τ = 0.505 | τ = 0.52 |
-| ---: | ---: | ---: | ---: | ---: |
-| 0.6 | 0.379 | 0.453 | 0.594 | 0.898 |
-| 0.7 | 0.0213 | 0.111 | 0.284 | 0.594 |
-| 0.8 | 0.0040 | 0.0372 | 0.149 | 0.414 |
-| 0.9 | 0.00213 | 0.0205 | 0.0931 | 0.300 |
-| 0.99 | 0.00149 | 0.0146 | 0.0685 | 0.237 |
+The smallest fixed β that makes the channel grow, minimised over widths 2–24 (D1Q3 bisection,
+confirmed in D2Q9 at 0.995 and 1.005 times each value checked):
 
-For q ≥ 0.9 the threshold is nearly proportional to τ − ½ over two decades, as expected if the
-wall feeds the mode at a rate ∝ β and the bulk damps it at a rate ∝ ν. The coefficient
-C = β_c(2q − 1)/(τ − ½) has a minimum of 11.6 over these points. For q < ½ the threshold is
-0.84–0.98 at every τ tested, far above ¼. The last cap of (3), with coefficient 8, sits a factor
-1.45 or more below the measured thresholds. We have no closed form for it.
+| q | τ = 0.5001 | τ = 0.501 | τ = 0.505 | τ = 0.51 | τ = 0.52 |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 0.6 | 0.385 | 0.455 | 0.595 | 0.699 | 0.845 |
+| 0.7 | 0.0198 | 0.113 | 0.287 | 0.405 | 0.569 |
+| 0.8 | 0.00403 | 0.0376 | 0.149 | 0.248 | 0.395 |
+| 0.9 | 0.00215 | 0.0208 | 0.0935 | 0.169 | 0.290 |
+| 0.99 | 0.00149 | 0.0146 | 0.0686 | 0.128 | 0.230 |
+
+For q ≥ 0.8 the 3- or 4-cell gap sets every entry. C = β_c(2q − 1)/(τ − ½) is 11.2 or more for
+q ≥ 0.7. For q < ½ the threshold is 0.84–0.98 at every τ tested, far above ¼.
+
+*Why.* A gap mode uniform along the wall is a 1D sound wave between two walls. For a given λ the
+D1Q3 bulk has two solutions v z^x. One wall fixes their amplitude ratio, a reflection
+coefficient R_wall. A channel mode satisfies R_wall²(z_r/z_l)^H = 1 exactly, with
+H = w − 1 + 2q. At low frequency ln|R_wall| = a(β, q, τ)ω² + O(ω⁴), and the bulk attenuates
+the wave by (2ν/c_s³)ω² per cell. For the fundamental, ω = πc_s/H, the ω² cancels, and the
+threshold is
+
+a(β_c, q, τ) = νH/c_s³.     (6)
+
+As τ → ½, ∂a/∂β at β = 0 is (q − ⅔)(q + ½)/c_s. We have this to 10⁻⁶ at eleven q but have not
+derived it. So for q > ⅔ the wide-gap threshold is β_c ≈ (τ − ½)H/((q − ⅔)(q + ½)), lowered
+somewhat by the convexity of a in β. For q < ⅔ the lag damps the fundamental, which is why
+q = 0.6 crosses through another mode. Solved with the full a(β), (6) predicts the exact threshold
+to 1.3–1.8% at width 24, 0.3–0.5% at 48 and 0.1% at 96 (q = 0.9 and 0.99, τ = 0.501 and
+0.505). These predictions were recorded before the runs. The threshold grows with the gap, so
+the narrowest gaps set the limit. The last cap of (3), with coefficient 8, keeps the default at
+least a factor 1.68 below every threshold of the table.
+
+*Modes along the wall.* An exact D2Q9 map at wavenumber k along the wall shows one more branch,
+a mode bound to a single wall near k = π/3. Its threshold is the same at widths 24, 48 and 96: 0.683
+at q = 0.9, τ = 0.505. So the thresholds of wide gaps stop growing near there, still 13 times
+the default. At that q and τ the k = 0 fundamental crosses first up to width 48, and the
+wall mode crosses first at width 96.
 
 **Check.** With the default (3), all 336 rest cases in the channel at widths 2, 3, 4, 6, 8, 12
 and 24, τ = 0.5001, 0.501, 0.502, 0.505, 0.51 and 0.52, and q = 0.55 to 0.999 are damped, as are
 the flat, corner and four-sided 8-cell boxes and the 8-cell channel at τ = 0.505 to 32
-(680 cases, q = 0.001 to 0.999). The
+(680 cases, q = 0.001 to 0.999). Over every k = πj/24 along the wall at widths 2, 3, 4, 5, 6, 8, 12
+and 24, τ = 0.5001 to 32 and q = 0.001 to 0.999, 2 of 52,000 cases grow. Both are in the 3-cell gap at τ = 32, with
+q = 0.001 and 0.005, at λ ≈ ±i and k ≈ π/3. Plain CLI grows there too, at every Λ (+3.9·10⁻³
+per step at q = 0.001, τ = 100, Λ = 3/16; +5.3·10⁻³ with the lag). Bouzidi and MGLI are damped
+there. The
 price is a weak lag near q = 1: the slowest period-2 decay is at q = 0.999 in the 24-cell gap,
 3 to 9 times slower than Bouzidi's at τ = 0.505–0.52. It is damped where plain CLI is neutral.
 

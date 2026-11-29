@@ -448,7 +448,8 @@ halfway bounce-back). The probe reports the mean rate over the second half of th
 earlier version of this page reported a growing plain-CLI mode at rest for corner cells with
 q = 0.01, from the last 500-step window alone. That was a slow transient: the averaged rate falls
 from 1.8e-5 per step over 20k steps to 1.2e-6 over 100k and 4e-10 over 400k (τ = 0.52), and
-plain CLI is neutral, not growing, at every rest point tested.
+plain CLI is neutral, not growing, at every rest point tested here. (§8.7 has one exception
+found later, a 3-cell gap at τ ≥ 16 with q ≲ 0.01 and a period of 6 along the wall.)
 
 **With flow**, a twin run of the annulus perturbed by 10⁻⁹ and rescaled each window
 (`NSIM_MMS_LYAP=1`) gives the largest Lyapunov exponent per step about the steady state
@@ -1002,35 +1003,91 @@ bound (β = 0.1 against 0.143). That is the next limit.
 
 **τ → ½.** The free-streaming bound is the large-τ worst case. In the other limit it is not
 enough. As τ → ½ the bulk loses its viscous damping of sound, and for q > ½ a lag well inside
-the acoustic bound still makes the gap modes grow. The smallest β that does, bisected in the
-channel over widths 2, 3, 4, 12 and 24 (fixed β on both walls, `NSIM_CLI_LAG_SLOPE=0`), with
-the narrowest-gap width that sets it and C = β_c(2q − 1)/(τ − ½):
+the acoustic bound still makes the gap modes grow.
 
-| q | τ = 0.5001 | τ = 0.501 | τ = 0.505 | τ = 0.52 (widths 4–24) |
-| ---: | ---: | ---: | ---: | ---: |
-| 0.6 | 0.379 (12; C = 757) | 0.453 (4; 91) | 0.594 (3; 24) | 0.898 (4; 9.0) |
-| 0.7 | 0.0213 (4; 85) | 0.111 (4; 45) | 0.284 (3; 23) | 0.594 (4; 11.9) |
-| 0.8 | 0.0040 (4; 24) | 0.0372 (4; 22) | 0.149 (3; 17.8) | 0.414 (4; 12.4) |
-| 0.9 | 0.00213 (3; 17.0) | 0.0205 (3; 16.4) | 0.0931 (3; 14.9) | 0.300 (4; 12.0) |
-| 0.95 | 0.00175 (4; 15.7) | 0.0171 (4; 15.4) | 0.0791 (4; 14.2) | 0.264 (4; 11.9) |
-| 0.99 | 0.00149 (3; 14.6) | 0.0146 (3; 14.3) | 0.0685 (3; 13.4) | 0.237 (4; 11.6) |
+*Reduction to D1Q3.* For modes that are uniform along a flat wall (wavenumber k = 0 along it),
+the D2Q9 TRT channel is exactly D1Q3 BGK at the same τ, whatever Λ is: summing the populations
+over each value of the wall-normal velocity gives D1Q3 weights ⅔, ⅙, ⅙ with c_s² = ⅓, the only
+odd moment is the conserved momentum, and every link of a flat wall has the same q, so rule (2)
+maps unchanged. `gapmodes` builds this map, of dimension 3w + 2 for a w-cell gap. Its
+eigenvalues lie in the D2Q9 spectrum to 1e-10 (widths 3, 4 and 12, Λ = 1/12, 3/16 and 1).
+
+*Thresholds.* The smallest fixed β that makes the channel grow, from D1Q3 bisection over every
+width 2–24, with the width that sets it and C = β_c(2q − 1)/(τ − ½):
+
+| q | τ = 0.5001 | τ = 0.501 | τ = 0.505 | τ = 0.51 | τ = 0.5156 | τ = 0.52 |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0.55 | 0.679 (10; 679) | 0.722 (5; 72) | 0.820 (3; 16.4) | 0.904 (2; 9.0) | 0.972 (2; 6.2) | none below 1 |
+| 0.6 | 0.385 (11; 770) | 0.455 (5; 91) | 0.595 (3; 23.8) | 0.699 (3; 14.0) | 0.792 (3; 10.2) | 0.845 (2; 8.4) |
+| 0.65 | 0.134 (9; 403) | 0.241 (5; 72) | 0.416 (3; 25.0) | 0.532 (3; 16.0) | 0.630 (3; 12.1) | 0.695 (3; 10.4) |
+| 0.7 | 0.0198 (5; 79) | 0.113 (4; 45) | 0.287 (3; 23.0) | 0.405 (3; 16.2) | 0.504 (3; 12.9) | 0.569 (3; 11.4) |
+| 0.8 | 0.00403 (4; 24.2) | 0.0376 (4; 22.6) | 0.149 (3; 17.9) | 0.248 (3; 14.9) | 0.336 (3; 12.9) | 0.395 (3; 11.9) |
+| 0.9 | 0.00215 (3; 17.2) | 0.0208 (3; 16.7) | 0.0935 (3; 15.0) | 0.169 (3; 13.5) | 0.240 (3; 12.3) | 0.290 (3; 11.6) |
+| 0.95 | 0.00172 (3; 15.5) | 0.0169 (3; 15.2) | 0.0779 (3; 14.0) | 0.144 (3; 12.9) | 0.208 (3; 12.0) | 0.254 (3; 11.4) |
+| 0.99 | 0.00149 (3; 14.6) | 0.0146 (3; 14.3) | 0.0686 (3; 13.4) | 0.128 (3; 12.6) | 0.187 (3; 11.8) | 0.230 (3; 11.3) |
+| 0.999 | 0.00144 (3; 14.4) | 0.0142 (3; 14.2) | 0.0667 (3; 13.3) | 0.125 (3; 12.5) | 0.183 (3; 11.7) | 0.225 (3; 11.2) |
+
+Full D2Q9 confirms these: at 0.995 and 1.005 times the D1Q3 value it is damped and growing, at
+the extreme cells (2, 0.55, 0.5156), (3, 0.8, 0.5156), (2, 0.6, 0.52), (3, 0.9, 0.52) and
+(11, 0.6, 0.5001) as (width, q, τ), and in six narrow cases with 8 and 16 cells along the walls as
+well as 3. So in gaps this narrow, modes with k ≠ 0 along the wall do not cross first. An earlier version of this table, bisected
+in D2Q9 over widths 2, 3, 4, 12 and 24 only (4–24 at τ = 0.52), was off by up to 1.7%.
 
 For q < ½ nothing changes: β_c is 0.84–0.98 at q = 0.1 and 0.3 for every τ here (widths 4,
-12 and 24), far above ¼. For q ≥ 0.9 β_c is nearly proportional to τ − ½ over two decades, as expected if the wall
-feeds the mode at a rate ∝ β and the bulk damps it at a rate ∝ ν: at q = 0.99, width 3, the
-ratio β_c/(τ − ½) is 14.9, 14.6 and 13.7 at τ − ½ = 10⁻⁴, 10⁻³ and 5·10⁻³. The minimum over
-q and τ of C is 11.6 here.
+12 and 24), far above ¼. For q ≥ 0.8 the narrowest gaps, widths 3 and 4, set the threshold and
+β_c is nearly proportional to τ − ½. C = β_c(2q − 1)/(τ − ½) is 11.2 or more for q ≥ 0.7. Below
+q = 0.7 it is not the right scaling (see below) and falls to 6.2 at q = 0.55, τ = 0.5156, where
+β_c = 0.97 is far above the default lag.
+
+*Why, and wide gaps.* A gap mode uniform along the wall is a 1D sound wave between two walls.
+One wall's reflection R_wall follows from the two D1Q3 bulk roots at each λ, and a channel mode
+satisfies R_wall²(z_r/z_l)^H = 1 exactly, with H = w − 1 + 2q (checked against the dense
+eigenvalue to 1e-8). At low frequency ln|R_wall| = a(β, q, τ)ω² + O(ω⁴), and the bulk attenuates
+the wave by ln|z_l/z_r| = (2ν/c_s³)ω² + O(ω⁴) per cell. For the fundamental, ω = πc_s/H, the ω²
+cancels and the threshold is
+
+a(β_c, q, τ) = νH/c_s³.
+
+As τ → ½, ∂a/∂β at β = 0 is (q − ⅔)(q + ½)/c_s, a fit to 10⁻⁶ at eleven q from 0.05 to 0.999
+that is not yet derived. So for q > ⅔ the linear threshold is
+β_c ≈ (τ − ½)H/((q − ⅔)(q + ½)), and a is convex in β, which lowers it. For q < ⅔ the lag damps
+the fundamental, and those gaps cross through another mode. Solving a(β_c) = νH/c_s³ with the full
+a(β) predicts the exact D1Q3 threshold to 1.3–1.8% at width 24, 0.3–0.5% at 48 and 0.08–0.11% at
+96, at q = 0.9 and 0.99 and τ = 0.501 and 0.505. At those widths the crossing mode is the
+fundamental, |arg λ| = 0.994–0.999 πc_s/H. β_c grows with the gap. C is 43.9–57.5 at width 24,
+76.7–105.9 at 48 and 130.3–191.3 at 96. Full D2Q9 confirms the k = 0 thresholds at widths 24
+and 48 for all four cases, and at 96 for three of them.
+
+*A wall-local mode.* The fourth case at width 96 (q = 0.9, τ = 0.505) grows in D2Q9 below the
+k = 0 threshold of 0.814. The crossing mode there has k ≠ 0 along the wall. `gapmodes` also
+builds the exact D2Q9 TRT channel map at any wavenumber k along the wall (a Bloch map; it matches
+the dense lattice to 1e-10). Its thresholds β_c(k) at q = 0.9, τ = 0.505, for k/π = 0, 1/12,
+1/6, 1/4, 1/3, 5/12 and 1/2:
+
+| width | 0 | 1/12 | 1/6 | 1/4 | 1/3 | 5/12 | 1/2 |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 4 | 0.096 | 0.137 | 0.239 | 0.365 | 0.453 | 0.557 | 0.652 |
+| 24 | 0.296 | 0.457 | 0.623 | 0.718 | 0.683 | 0.686 | 0.706 |
+| 48 | 0.498 | 0.715 | 0.862 | 0.722 | 0.683 | 0.686 | 0.706 |
+| 96 | 0.814 | none below 1 | 0.866 | 0.722 | 0.683 | 0.686 | 0.706 |
+
+The dip near k/π = 1/3 is the same at widths 24, 48 and 96 (0.6827 at k/π = 1/3). It is a mode bound to one wall, so the
+threshold stops growing with the gap at about 0.68 (C ≈ 109), far above the default 0.05 there.
+At q = 0.99, τ = 0.501 the same branch is width-independent from k/π = ¼ upward (0.339,
+0.363, 0.413, … at widths 48 and 96) and lies above the k = 0 threshold, which crosses first at
+both widths. The narrowest gaps, at k = 0, set the limit.
 
 **The viscous cap (default).** On links with q > ½ the default lag is also capped at
 
 β ≤ 8(τ − ½)/(2q − 1),
 
-a factor 1.45 or more below the measured thresholds. The cap is below min(¼, 1 − q) only when
+which keeps the default lag at least a factor 1.68 below every threshold of the table (closest
+at q = 0.8, τ = 0.5156, width 3, where the cap and 1 − q bind together). The cap is below min(¼, 1 − q) only when
 8(τ − ½) < max_q (2q − 1)·min(¼, 1 − q) = ⅛, that is for τ < 0.5156. Every result above that
 τ, including the 2D-2 runs at τ = 0.518 and all of §8.5, is unchanged. `NSIM_CLI_LAG_VISC=0`
 drops the cap, and `NSIM_CLI_LAG_VISC=c` sets its coefficient. With the cap, in the channel at
 rest over widths 2, 3, 4, 6, 8, 12 and 24, τ = 0.5001, 0.501, 0.502, 0.505, 0.51 and 0.52, and
-q = 0.55 to 0.999, all 336 cases are damped, as are Bouzidi and MGLI at the same points. The
+q = 0.55 to 0.999, all 336 cases are damped with 3 cells along the walls, as are Bouzidi and MGLI at the same points. The
 slowest rate is then a bulk mode, ∝ ν:
 
 | τ | 0.5001 | 0.501 | 0.502 | 0.505 | 0.51 | 0.52 |
@@ -1049,11 +1106,36 @@ spectra of the flat, corner and four-sided 8-cell boxes and the 8-cell channel a
 0.6, 0.8, 1, 2, 4, 8 and 32, q = 0.001 to 0.999, are all damped (544 cases; slowest −1.9e-4 per
 step, the channel at τ = 0.52, q = 0.999).
 
+*An exception: the 3-cell gap at large τ.* None of those scans had the 3-cell channel with a
+period of 6 or more along the wall. The default lag is scanned with the Bloch map over
+k = πj/24, j = 0–24, at widths 2, 3 and 4, 20 values of q from 0.001 to 0.999, and 13 values
+of τ from 0.5001 to 32. Of the 19,500 cases, 2 grow: width 3, τ = 32, q = 0.001 and 0.005. At widths 5, 6, 8, 12 and
+24 none of 32,500 grow (slowest −4.44e-7, the k = 0 bulk mode at width 24, q = 0.999,
+τ = 0.5001).
+The dense lattice with 6 cells along the walls agrees. At q = 0.001, τ = 100 and Λ = 3/16 it
+grows at +3.92e-3 per step with plain CLI and at +5.26e-3 with the default lag. The mode has λ ≈ ±i,
+at k/π ≈ 0.31–0.36. It appears only at width 3 (7, 9, 10, 11 and 15 are damped), for q ≲ 0.01,
+and from τ = 16 (τ = 8 is damped). Plain CLI grows there at every Λ (+3.59e-3 to +4.48e-3 for Λ = ¼, 3/16 and 1/12), so the lag
+does not cause it. The lag does make it faster, at +4.93e-3 to +5.81e-3. Bouzidi, MGULI and MGLI
+are damped there, and MGDLI diverges (+6.35 per step). At q = 0.01 plain CLI is neutral (3e-11).
+The damped rule there is damped at Λ = 3/16 but grows at +5.8e-4 at Λ = 1/12. A wall within
+1% of a cell from the fluid node, in a 3-cell gap, at τ ≥ 16, is far outside the usual range.
+But it is a counterexample to "damped at every rest configuration", and the rule should not be
+used there.
+
 Reproduce (64-bit build):
 
 ```bash
 for w in 4 8 12; do NSIM_CLI_LAG_TOP=0 NSIM_CLI_LAG_VISC=0 target/f64/release/nsim study spectrum --walls cli-damped --collision trt --tau 0.505 --q 0.9,0.999 --sides channel --box $w; done
 NSIM_CLI_LAG_SLOPE=0 NSIM_CLI_LAG=0.01 target/f64/release/nsim study spectrum --walls cli-damped --collision trt --tau 0.501 --q 0.8,0.99 --sides channel --box 3
+target/f64/release/examples/wp2_wide table
+target/f64/release/examples/wp2_wide 24 48 96
+target/f64/release/examples/wp2_gain
+NSIM_CLI_LAG_SLOPE=0 NSIM_CLI_LAG_TOP=0 NSIM_CLI_LAG_VISC=0 target/f64/release/examples/wp2_wide d2q9 0 24 48 96
+for w in 48 96; do target/f64/release/examples/wp2_wide kscan $w 0.9 0.505 12; target/f64/release/examples/wp2_wide kscan $w 0.99 0.501 12; done
+target/f64/release/examples/wp2_wide default-k 2 3 4
+target/f64/release/examples/wp2_wide default-k 5 6 8 12 24
+target/f64/release/examples/wp2_wide rules 3 0.001 100 6
 for w in 2 3 4 6 8 12 24; do target/f64/release/nsim study spectrum --walls cli-damped --collision trt --tau 0.5001,0.501,0.502,0.505,0.51,0.52 --q 0.55,0.6,0.7,0.8,0.9,0.95,0.99,0.999 --sides channel --box $w; done
 for s in flat corner all channel; do target/f64/release/nsim study spectrum --walls cli-damped --collision trt --tau 0.505,0.51,0.52,0.6,0.8,1,2,4,8,32 --q 0.001,0.005,0.01,0.02,0.05,0.1,0.125,0.25,0.4,0.5,0.6,0.75,0.83,0.9,0.95,0.99,0.999 --sides $s --box 8; done
 ```

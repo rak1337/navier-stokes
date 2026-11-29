@@ -93,7 +93,9 @@ the paper says that instead.
 
 ## WP2. Deriving the viscous cap
 
-The draft's cap 8(τ − ½)/(2q − 1) is set a factor 1.45 below a measured minimum of 11.6 over
+(Superseded by the WP2 results in predictions.md: the fresh minimum is 11.2 for q ≥ 0.7, and
+the default sits at least a factor 1.68 below every threshold.) The draft's cap
+8(τ − ½)/(2q − 1) is set a factor 1.45 below a measured minimum of 11.6 over
 widths 2–24. If the true coefficient falls with the gap width, the default fails on wide gaps,
 and the paper does not yet know whether it does.
 

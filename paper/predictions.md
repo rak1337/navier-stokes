@@ -276,3 +276,87 @@ This table also revises W2.2 before measurement. Because a is convex in β, C gr
 H at ε = 0.005: the predicted C(96)/C(48) is 1.81, 1.64, 1.87 and 1.70 in the order above, so two of
 the four cases are predicted to fall below the [1.8, 2.1] band that W2.2 committed. W2.2 stands as
 written and will be scored as written. This table is the sharper claim.
+
+### WP2 results (2026-11-29)
+
+Tools: `src/gapmodes.rs`, which provides the D1Q3 channel map, the half-space reflection and an
+exact D2Q9 TRT Bloch map at wavenumber k along the wall, and `examples/wp2_gain.rs` and
+`examples/wp2_wide.rs`. `spectrum::channel_lbm_period` sets the number of cells along the walls.
+The Bloch map matches the dense lattice to 1e-10 in four configurations (widths 3–6,
+q = 0.3–0.99, τ = 0.501–0.8, Λ = 1/12, 3/16 and ¼), and a unit test checks it.
+
+```bash
+cargo build --release --no-default-features --features f64 --target-dir target/f64 --examples
+target/f64/release/examples/wp2_wide 24 48 96
+target/f64/release/examples/wp2_wide table
+NSIM_CLI_LAG_SLOPE=0 NSIM_CLI_LAG_TOP=0 NSIM_CLI_LAG_VISC=0 target/f64/release/examples/wp2_wide d2q9 24 48 96
+target/f64/release/examples/wp2_wide kscan 48 0.9 0.505 12
+```
+
+**W2.3: hit.** Exact D1Q3 β_c from bisection, and the error of the prediction:
+
+| w | q = 0.9, τ = 0.501 | q = 0.9, τ = 0.505 | q = 0.99, τ = 0.501 | q = 0.99, τ = 0.505 | error |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 24 | 7.19068e-2 | 2.95902e-1 | 5.07770e-2 | 2.24170e-1 | −1.27% to −1.75% |
+| 48 | 1.32330e-1 | 4.98230e-1 | 9.51169e-2 | 3.91213e-1 | −0.31% to −0.45% |
+| 96 | 2.39126e-1 | 8.14327e-1 | 1.77242e-1 | 6.64863e-1 | −0.08% to −0.11% |
+
+The error falls by about 4 per doubling of w, as O(ω²) relative terms with ω = πc_s/H would.
+It lies well inside the committed 15%, 10% and 5%. The kill condition did not trigger.
+
+**W2.2: three of four parts hit, one split.**
+- Fundamental: hit. At every threshold above, the crossing D1Q3 mode has
+  |arg λ| = 0.994–0.999 πc_s/H.
+- C(48)/C(24) = 1.84, 1.68, 1.87 and 1.75, all inside [1.6, 2.1]: hit.
+  C(96)/C(48) = 1.807, 1.634, 1.864 and 1.699: two of four are below 1.8, a miss for those two.
+  This is the split W2.3 predicted beforehand, from the convexity of a in β.
+- inf_w C at w ≤ 4: hit. Scanning every width up to 64, the minimum is at w = 3 in all four
+  cases (C_min = 16.67, 14.96, 14.34 and 13.44).
+- Kill condition (C(96) < C(24)): not triggered.
+
+**W2.1: part A hit, part B missed the 1% figure.** The D1Q3 eigenvalues lie in the D2Q9 spectrum
+to 9.5e-11. D1Q3 bisection reproduces the old §8.7 table to within 1.75%, not the committed 1%.
+The old table was the imprecise one: it was bisected in D2Q9 over widths 2, 3, 4, 12 and 24
+only, and in places it named width 4 where width 3 sets the threshold. Full D2Q9 confirms the
+fresh D1Q3 thresholds to ±0.5%. At 0.995 and 1.005 times each, the mode is damped and growing
+respectively, at the extreme cells (2, 0.55, 0.5156), (3, 0.8, 0.5156), (2, 0.6, 0.52),
+(3, 0.9, 0.52) and (11, 0.6, 0.5001), at all four cases at widths 24 and 48, and at three of the
+four at width 96. Six narrow cases were checked with 8 and 16 cells along the walls as well as 3.
+Over the fresh 9 × 6 table the minimum C is 6.23 (q = 0.55, τ = 0.5156, w = 2, β_c = 0.97). The
+smallest ratio of β_c to the default lag is 1.68 (q = 0.8, τ = 0.5156, w = 3). At q = 0.55,
+τ = 0.52 nothing crosses below β = 1.
+
+**Unpredicted 1: the slope.** As τ → ½, ∂a/∂β at β = 0 is (q − ⅔)(q + ½)/c_s, to 10⁻⁶ at
+eleven q. It is a fit, not yet derived. It explains the q = 0.6 anomaly: below q = ⅔ the lag
+damps the fundamental.
+
+**Unpredicted 2: a wall-local branch at k ≠ 0.** The exception at width 96 (q = 0.9,
+τ = 0.505) is not the fundamental. With 3 cells along the wall, D2Q9 grows at +2.8e-3 per step
+already at 0.995 × 0.814. The Bloch map gives β_c(k) for k/π = 0, 1/12, …:
+- at w = 4: 0.096, 0.137, 0.239, 0.365, 0.453, …, 0.804 at k = π, rising monotonically;
+- at w = 24: 0.296, 0.457, 0.623, 0.718, 0.683, 0.686, 0.706, …, 0.807;
+- at w = 48: 0.498, 0.715, 0.862, 0.722, 0.683, 0.686, 0.706, 0.732, …;
+- at w = 96: 0.814, none below 1, 0.866, 0.722, 0.683, 0.686, 0.706, 0.732, ….
+Near k/π = 1/3 the minimum is 0.6827 at w = 24, 48 and 96 alike, with arg λ ≈ ±0.17–0.28π. It does
+not depend on the gap, so it is a mode bound to one wall. Wide-gap thresholds therefore do not
+grow without limit. At q = 0.9, τ = 0.505 they stop near 0.68, which is C ≈ 109, against the
+default lag of 0.05 there. The k = 0 analysis governs every width up to about 48. Beyond that the
+wall-local branch does, and it is still 13 times above the default. At q = 0.99, τ = 0.501 the
+branch is width-independent too (0.339, 0.363, 0.413, … from k/π = ¼ at w = 48 and 96), but
+k = 0 crosses first at both widths (0.0951 and 0.177).
+
+**Unpredicted 3: a width-3 resonance of plain CLI.** The default lag was scanned with the Bloch
+map over k = πj/24, j = 0–24, at widths 2–4, 20 values of q and 13 values of τ from 0.5001 to 32.
+Of the 19,500 cases, 2 grow, both at w = 3, τ = 32, with q = 0.001 and 0.005. At widths 5, 6,
+8, 12 and 24 none of 32,500 grow (slowest −4.44e-7). The dense lattice
+with 6 cells along the walls confirms the growth. At q = 0.001, τ = 100 and Λ = 3/16 it grows at
++3.92e-3 per step for plain CLI and at +5.26e-3 with the default lag (`wp2_wide rules 3 0.001
+100 6`). The growth appears only at width 3 (widths 7, 9, 10, 11 and 15 are damped), for
+q ≲ 0.01, at τ ≥ 16 (τ = 8 is damped), and for k/π ≈ 0.31–0.36, with λ ≈ ±i. Plain CLI grows
+there at every Λ (+3.59e-3 to +4.48e-3), so the lag did not create it. It does make it worse
+(+4.93e-3 to +5.81e-3). Bouzidi, MGULI and MGLI are damped, and MGDLI diverges (+6.35). At
+q = 0.01, plain CLI is neutral (3e-11). The damped rule is damped there at Λ = 3/16, but grows at
++5.8e-4 at Λ = 1/12. The scans of §8.3 and §8.7 could not show this, because their channels are
+8 cells wide or have a period of 3 along the wall, and k = π/3 needs a period of 6. This refutes
+the paper's earlier sentence that every rest configuration tested was damped, so that sentence
+goes.

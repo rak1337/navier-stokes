@@ -1,4 +1,5 @@
-//! Gap modes of a flat channel with damped CLI walls, by the k = 0 reduction to D1Q3 (WP2).
+//! Gap modes of a flat channel with damped CLI walls: the k = 0 reduction to D1Q3, and the D2Q9
+//! Bloch map for modes that vary along the wall (WP2).
 //!
 //! For modes uniform along the wall, the linearised D2Q9 TRT channel of
 //! [`crate::spectrum::channel_lbm`], summed over each group of the velocity component along the
@@ -15,6 +16,11 @@
 //! condition fixes the ratio of the two amplitudes. This defines a reflection coefficient
 //! ([`reflection`]), and a channel mode is a zero of the round trip
 //! R_wall² (z_r/z_l)^H = 1, with H = w − 1 + 2q the distance between the walls.
+//!
+//! Modes that vary along the wall as e^{iky} are not in D1Q3. [`bloch_matrix`] is the full D2Q9
+//! TRT channel map at one k, with one lagged term per crossing link. It reproduces the dense
+//! spectrum of [`crate::spectrum::channel_lbm_period`], and reaches any period along the wall at
+//! the cost of one gap width.
 
 use crate::linalg::{eigenvalues, C64};
 
@@ -130,6 +136,122 @@ pub fn threshold(w: usize, q: f64, tau: f64, hi: f64, tol: f64, rel: f64) -> Opt
     Some(hi)
 }
 
+/// D2Q9 velocities (c_x, c_y), weights and opposites, in this module's own order.
+const CX: [i32; 9] = [0, 1, 0, -1, 0, 1, -1, -1, 1];
+const CY: [i32; 9] = [0, 0, 1, 0, -1, 1, 1, -1, -1];
+const W9: [f64; 9] = [4.0 / 9.0, 1.0 / 9.0, 1.0 / 9.0, 1.0 / 9.0, 1.0 / 9.0, 1.0 / 36.0, 1.0 / 36.0, 1.0 / 36.0, 1.0 / 36.0];
+const OPP: [usize; 9] = [0, 3, 4, 1, 2, 7, 8, 5, 6];
+
+/// Linearised D2Q9 TRT post-collision operator at rest, with ω⁺ = 1/τ and magic parameter Λ.
+fn trt9(tau: f64, magic: f64) -> [[f64; 9]; 9] {
+    let op = 1.0 / tau;
+    let om = 1.0 / (0.5 + magic / (tau - 0.5));
+    let mut m = [[0.0; 9]; 9];
+    for i in 0..9 {
+        for l in 0..9 {
+            // f⁺_i − e⁺_i and f⁻_i − e⁻_i as linear maps of f, with e⁺ = w ρ and e⁻ = 3w c·j.
+            let fp = 0.5 * (if l == i { 1.0 } else { 0.0 } + if l == OPP[i] { 1.0 } else { 0.0 });
+            let fm = 0.5 * (if l == i { 1.0 } else { 0.0 } - if l == OPP[i] { 1.0 } else { 0.0 });
+            let ep = W9[i];
+            let em = 3.0 * W9[i] * (CX[i] * CX[l] + CY[i] * CY[l]) as f64;
+            m[i][l] = if l == i { 1.0 } else { 0.0 } - op * (fp - ep) - om * (fm - em);
+        }
+    }
+    m
+}
+
+/// The one-step map of the D2Q9 TRT channel of `w` nodes for Bloch modes e^{iky} along the
+/// walls, on the state (f*(0..w, 0..9), h) with one lagged halfway term per crossing link (three
+/// per wall). Returned as the real 2n × 2n embedding [[Re, −Im], [Im, Re]] of the complex map, so
+/// its spectrum is that of wavenumber k together with that of −k. At k = 0 its restriction to
+/// modes uniform along the wall is [`channel_matrix`].
+pub fn bloch_matrix(w: usize, q: f64, tau: f64, magic: f64, beta: f64, k: f64) -> (Vec<f64>, usize) {
+    assert!(w >= 2);
+    let n = 9 * w + 6;
+    let kappa = (1.0 - 2.0 * q) / (1.0 + 2.0 * q);
+    let idx = |x: usize, i: usize| 9 * x + i;
+    let phase = |cy: i32| C64::new((k * cy as f64).cos(), (k * cy as f64).sin());
+    // Lag slots: left wall links i with c_x = +1 are slots 0..3, right wall links with c_x = −1 3..6.
+    let lag = |i: usize| -> usize {
+        let order = [1usize, 5, 8, 3, 6, 7];
+        9 * w + order.iter().position(|&j| j == i).unwrap()
+    };
+    // Pre-collision f(x, t+1) as complex rows over the state.
+    let mut s = vec![C64::default(); 9 * w * n];
+    let add = |s: &mut Vec<C64>, r: usize, c: usize, v: C64| s[r * n + c] = s[r * n + c] + v;
+    let one = C64::new(1.0, 0.0);
+    let re = |v: f64| C64::new(v, 0.0);
+    for x in 0..w {
+        for i in 0..9 {
+            let r = idx(x, i);
+            let src = x as i64 - CX[i] as i64;
+            if src >= 0 && (src as usize) < w {
+                // f_i(x, y) = f*_i(x − c_x, y − c_y) = f*_i(x − c_x) e^{−ik c_y}.
+                add(&mut s, r, idx(src as usize, i), phase(-CY[i]));
+            } else {
+                // Wall link: rule (2) at x_f = x, incoming direction i, toward-wall direction ī.
+                let o = OPP[i];
+                add(&mut s, r, idx(x, o), re(1.0 - beta));
+                add(&mut s, r, lag(i), re(beta));
+                let nx = (x as i64 + CX[i] as i64) as usize;
+                add(&mut s, r, idx(nx, o), phase(CY[i]) * re(kappa));
+                add(&mut s, r, idx(x, i), re(-kappa));
+            }
+        }
+    }
+    let c = trt9(tau, magic);
+    let mut a = vec![C64::default(); n * n];
+    for x in 0..w {
+        for i in 0..9 {
+            let row = idx(x, i) * n;
+            for l in 0..9 {
+                let cl = c[i][l];
+                if cl == 0.0 {
+                    continue;
+                }
+                let srow = idx(x, l) * n;
+                for col in 0..n {
+                    a[row + col] = a[row + col] + s[srow + col] * re(cl);
+                }
+            }
+        }
+    }
+    // Lag rows: h_i(t+1) = f*_ī(x_f, t).
+    for &i in &[1usize, 5, 8] {
+        a[lag(i) * n + idx(0, OPP[i])] = one;
+    }
+    for &i in &[3usize, 6, 7] {
+        a[lag(i) * n + idx(w - 1, OPP[i])] = one;
+    }
+    let m = 2 * n;
+    let mut e = vec![0.0; m * m];
+    for r in 0..n {
+        for col in 0..n {
+            let z = a[r * n + col];
+            e[r * m + col] = z.re;
+            e[r * m + n + col] = -z.im;
+            e[(n + r) * m + col] = z.im;
+            e[(n + r) * m + n + col] = z.re;
+        }
+    }
+    (e, m)
+}
+
+/// Largest ln|λ| of [`bloch_matrix`], leaving out λ = 1, and that eigenvalue.
+pub fn bloch_leading(w: usize, q: f64, tau: f64, magic: f64, beta: f64, k: f64) -> (f64, C64) {
+    let (a, n) = bloch_matrix(w, q, tau, magic, beta, k);
+    let mut best = (f64::NEG_INFINITY, C64::default());
+    for z in eigenvalues(&a, n) {
+        if (z.re - 1.0).hypot(z.im) < 1e-8 {
+            continue;
+        }
+        if z.abs().ln() > best.0 {
+            best = (z.abs().ln(), z);
+        }
+    }
+    best
+}
+
 fn cexp(z: C64) -> C64 {
     let r = z.re.exp();
     C64::new(r * z.im.cos(), r * z.im.sin())
@@ -240,5 +362,27 @@ mod tests {
         let (_, alpha) = low_frequency(0.7, tau, 0.1, 1e-3);
         let expect = 2.0 * nu / CS2.powf(1.5);
         assert!((alpha / expect - 1.0).abs() < 1e-3, "α = {alpha}, 2ν/c_s³ = {expect}");
+    }
+
+    #[test]
+    fn bloch_map_matches_the_dense_lattice() {
+        // k = 0 and ±2π/3 are the Bloch modes of a channel 3 cells long along the walls.
+        use crate::benchmark::Walls;
+        use crate::lbm::Collision;
+        use crate::spectrum::{channel_lbm_period, jacobian, settle};
+        let (w, q, tau, magic, beta) = (4, 0.7, 0.52, 3.0 / 16.0, 0.3);
+        let mut l = channel_lbm_period(w, q, Walls::CliDamped, Collision::Trt { magic: magic as _ }, tau, 3);
+        l.set_cli_lag_slope(0.0);
+        l.set_cli_lag(beta as _);
+        settle(&mut l, 1e-14, 10);
+        let (j, n) = jacobian(&l);
+        let dense: Vec<C64> = eigenvalues(&j, n).into_iter().filter(|z| z.abs() > 1e-9).collect();
+        let mut bloch = Vec::new();
+        for k in [0.0, 2.0 * std::f64::consts::PI / 3.0] {
+            let (a, m) = bloch_matrix(w, q, tau, magic, beta, k);
+            bloch.extend(eigenvalues(&a, m).into_iter().filter(|z| z.abs() > 1e-9));
+        }
+        let far = |a: &[C64], b: &[C64]| a.iter().map(|z| b.iter().map(|y| (*z - *y).abs()).fold(f64::INFINITY, f64::min)).fold(0.0, f64::max);
+        assert!(far(&dense, &bloch) < 1e-8 && far(&bloch, &dense) < 1e-8);
     }
 }
