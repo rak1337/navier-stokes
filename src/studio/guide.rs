@@ -562,6 +562,18 @@ fn scenario(ui: &mut egui::Ui, live: &Live, out: &mut Vec<Action>) {
             reference(ui, "Top-down 2D cuts show the wakes, not the downforce: that needs the side view and 3D.");
             tries.push(("short car".into(), Try { knobs: vec![("size", 0.5)], ..tr("racecar") }));
         }
+        "ground-effect" => {
+            p(ui, "The same kind of car seen from the side, cut through a sidepod. The body is an upside-down wing, raked nose-down: air squeezed into the narrow gap at its lowest point speeds up and its pressure drops, then the rising underside behind it slows the air again, like a diffuser. The rear wing adds more. The wheels sit outboard of this cut, so they are drawn but the air passes under the body between them.");
+            watch(ui, &[
+                "Speed view: the fast jet under the body's lowest point, and the wake shed by the rear wing.",
+                "Lift in the Forces plot is negative: that is downforce.",
+                "Switch the rolling road off: a boundary layer grows along the road and chokes the gap. At a low ride the car loses about a third of its downforce.",
+            ]);
+            reference(ui, "On a real road the ground moves at the car's speed relative to the car, so it carries no boundary layer. Wind tunnels use a rolling belt for this; without one they misjudge the underbody's downforce. At this Re the boundary layer is far thicker than at full scale, so the effect here is exaggerated.");
+            tries.push(("fixed road".into(), Try { knobs: vec![("road", 0.0)], ..tr("ground-effect") }));
+            tries.push(("low ride".into(), Try { knobs: vec![("ride", 0.02)], ..tr("ground-effect") }));
+            tries.push(("high ride".into(), Try { knobs: vec![("ride", 0.1)], ..tr("ground-effect") }));
+        }
         "city" => {
             p(ui, "Wind through blocks of buildings, seen from above at street level. Wind engineers check that new buildings do not make streets unpleasant or dangerous to walk in.");
             watch(ui, &[

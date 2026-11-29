@@ -6,6 +6,14 @@ All notable changes to this project. Versions follow [Semantic Versioning](https
 
 ### Added
 
+- **`ground-effect` scenario.** A race car seen from the side, on a road that either rolls with
+  the air (`--road rolling`, the real case and a wind tunnel's rolling belt) or is fixed to the
+  car (`--road fixed`). The body is a sidepod section: an inverted NACA 4412 raked 9° nose-down,
+  with a two-element rear wing. `--ride` sets the gap from the body's lowest point to the road.
+  The wheels are drawn but are not solid, since they sit outboard of this cut. The studio has it
+  with `road` and `ride` knobs. See the README for the rolling-versus-fixed sweep.
+- Edge moving walls (`Boundary::MovingWall`) now ramp up with the inlets, on the CPU and the
+  GPU, so a scenario with a moving road starts from rest.
 - **A priori drag error model.** `nsim study error-model` fits the 2D-1 drag error with TRT or
   BGK and damped CLI walls to E = e₀ + (a + bΛ + cΛ²)h² + (m + nΛ)Ū². The fit uses 22 runs and
   has an RMS residual of 2.2e-4. It predicts 10 held-out runs, BGK included as
@@ -65,6 +73,15 @@ All notable changes to this project. Versions follow [Semantic Versioning](https
   (`#7d8799`), the free stream in ivory (`#efe6d2`) and fast flow in gold (`#d9a441`), with slate
   and bronze for the two senses of vorticity. Captions and the guide now say gold and steel
   instead of coral and teal.
+
+### Known issues
+
+- The regularized collision is unstable next to an edge wall moving at U when τ is close to ½.
+  In a periodic channel at ν = 0.0015–0.003 (τ ≈ 0.505) with 1% noise, the error grows to about
+  2 U within 500 steps, and with an inlet it leaves a band of reverse flow over the wall. BGK and
+  TRT stay at the noise level, and the regularized collision is stable from ν = 0.006. Using the
+  local density in the moving-wall term does not help. `ground-effect` uses BGK for this reason;
+  the cause is not yet found.
 
 ## 0.2.0 (2026-11-15)
 

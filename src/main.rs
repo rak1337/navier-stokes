@@ -139,6 +139,12 @@ struct RunArgs {
     /// Random seed for the `city` layout.
     #[arg(long)]
     seed: Option<u64>,
+    /// Road under `ground-effect`: rolling (moves with the air) or fixed (to the car).
+    #[arg(long, value_parser = ["rolling", "fixed"])]
+    road: Option<String>,
+    /// Ride height for `ground-effect`: gap from the body's lowest point to the road, over the car length.
+    #[arg(long)]
+    ride: Option<f64>,
     /// Number of time steps.
     #[arg(long)]
     steps: Option<u64>,
@@ -452,6 +458,8 @@ fn run(a: RunArgs) -> Result<(), String> {
         shape: a.shape.clone(),
         size: a.size,
         seed: a.seed,
+        road: a.road.as_deref().map(|r| if r == "fixed" { 0.0 } else { 1.0 }),
+        ride: a.ride,
         ..Default::default()
     };
     if a.live {

@@ -392,6 +392,57 @@ pub fn race_car(nose: [f64; 2], length: f64) -> Vec<Part> {
     v
 }
 
+/// Side section of a ground-effect race car, nose pointing left (−x), on a road whose surface
+/// is the line y = `ground` (y down). `x0` is the x of the nose, `length` the distance from
+/// there to the back of the rear wing, and `ride` the smallest gap between the underbody and
+/// the road, as a fraction of `length`.
+///
+/// The section is cut through a sidepod, which on the venturi cars of the late 1970s was an
+/// inverted wing: here a NACA 4412 turned upside down, 0.88 L long and raked 9° nose-down, so
+/// that its throat runs closest to the road and the rising underside behind it is the
+/// diffuser. A two-element inverted rear wing sits on a pylon above the tail.
+///
+/// The wheels are outboard of the section, so they are drawn but are not solid: the flow in
+/// this plane passes under the body between them. They stand on the road whatever `ride` is,
+/// and raising the ride height lifts everything else.
+pub fn race_car_side(x0: f64, ground: f64, length: f64, ride: f64) -> Vec<Part> {
+    // (u, v): distance behind the nose and height above the road, in car lengths.
+    let at = |u: f64, v: f64| [x0 + u * length, ground - v * length];
+    let solid = |shape, role| Part { shape, role, solid: true };
+    let deco = |shape, role| Part { shape, role, solid: false };
+    // An inverted NACA polygon: leading edge at (u, v), chord c, trailing edge raised by `deg`.
+    let element = |code: &str, u: f64, v: f64, c: f64, deg: f64| -> Vec<[f64; 2]> {
+        let q = at(u + 0.25 * c * deg.to_radians().cos(), v + 0.25 * c * deg.to_radians().sin());
+        match Shape::naca4(code, c * length, q[0], q[1], deg).expect("valid NACA code") {
+            Shape::Polygon(p) => p.into_iter().map(|[x, y]| [x, 2.0 * q[1] - y]).collect(),
+            _ => unreachable!("naca4 returns a polygon"),
+        }
+    };
+    let mut v = Vec::new();
+    // Wheels first, so the section is drawn over them.
+    for u in [0.16, 0.78] {
+        let c = at(u, 0.062);
+        v.push(deco(Shape::Circle { cx: c[0], cy: c[1], r: 0.062 * length }, Role::Tyre));
+    }
+    // The sidepod, lowered until its lowest point is `ride` above the road.
+    let (chord, rake) = (0.88, 9.0f64);
+    let body = element("4412", 0.0, 0.5, chord, rake);
+    let low = body.iter().map(|p| p[1]).fold(f64::MIN, f64::max);
+    let drop = (ground - ride * length - low) / length;
+    v.push(solid(Shape::Polygon(body.into_iter().map(|[x, y]| [x, y + drop * length]).collect()), Role::Paint));
+    // Height of the trailing edge above the road.
+    let tail = 0.5 + chord * rake.to_radians().sin() - drop;
+    // The skid block under the throat, drawn over the underbody.
+    let a = at(0.2, ride);
+    let b = at(0.4, ride);
+    v.push(deco(Shape::Rect { cx: 0.5 * (a[0] + b[0]), cy: a[1] - 0.003 * length, w: b[0] - a[0], h: 0.006 * length, angle: 0.0 }, Role::Floor));
+    // Rear wing: main plane and flap, on a pylon from the tail.
+    v.push(solid(Shape::Polygon(element("6409", 0.83, tail + 0.06, 0.11, 6.0)), Role::Wing));
+    v.push(solid(Shape::Polygon(element("6409", 0.935, tail + 0.085, 0.06, 22.0)), Role::Wing));
+    v.push(solid(bar(at(0.85, tail - 0.02), at(0.85, tail + 0.065), 0.01 * length), Role::Wing));
+    v
+}
+
 /// A deterministic, jittered grid of buildings between x0 and x1 (plan view).
 pub fn city_blocks(nx: usize, ny: usize, x0: f64, x1: f64, size: f64, seed: u64, density: f64) -> Vec<Shape> {
     let mut rng = Lcg(seed);
