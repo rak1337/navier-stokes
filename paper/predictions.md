@@ -196,3 +196,45 @@ wall not aligned with a lattice axis couples it to the flow. A wall without a mi
 that keeps M₁ at zero makes the growth ∝ u. So the u² law of the annulus is a property of its
 symmetry, not of plain CLI. This also bears on the WP3 finding that rate/u_max² is not constant
 in N: as the grid changes, so does the balance of the two cancelling wall-cell terms.
+
+## WP2. The viscous cap
+
+Written 2026-11-29. The only data used are the thresholds already in `docs/verification.md` §8.7
+(widths 2–24, the minimum over widths reported) and the free-streaming reflection coefficient
+R(e^{iω}) given there. Nothing has been run at widths above 24, and no reduced model has been
+built.
+
+**Two facts used (derivations, not measurements).**
+- *Reduction.* Take channel modes that are uniform along the wall (k = 0). Summed over each
+  group of the velocity component along the wall, the linearised D2Q9 TRT equilibrium is the
+  D1Q3 one (weights ⅔, ⅙, ⅙, c_s² = ⅓). The even and odd parts commute with the group sum.
+  D1Q3's only odd moment is the conserved j, so its odd non-equilibrium part is zero, and the
+  k = 0 dynamics is D1Q3 BGK at τ, whatever Λ is. On a flat wall every crossing link has the
+  same q, and at k = 0 a diagonal neighbour carries the same value as the normal one. So rule (2)
+  maps to the same rule on D1Q3.
+- *Low-frequency gain.* Expanding the free-streaming R for small ω gives
+  ln|R(e^{iω})| = −ω² β(1 + 3κ − β)/(2(1 + κ)²) + O(ω⁴). Its value at ω = 0 is zero, because
+  R(1) = 1 by mass conservation, and it is even in ω. Assume the same structure holds with
+  collisions. Then one reflection gains a(β, q, τ)·ω² + O(ω⁴). A gap sound mode has
+  ω = c_s π/H, with H = w − 1 + 2q. Over a round trip it gains 2aω² ∝ 1/H². The D1Q3 bulk damps
+  sound at the amplitude rate νk² (longitudinal diffusivity 2ν), which over the round trip
+  2H/c_s is 2νπ²/(H c_s) ∝ 1/H. The threshold is where the two balance, a(β_c, q, τ) = ν H/c_s³.
+
+**W2.1 (reduction).** A dense D1Q3 BGK channel with rule (2) has every eigenvalue in the D2Q9
+channel spectrum to 1e-10, at widths 3, 4 and 12, τ = 0.505, q = 0.9, β = 0.1. The crossing
+mode at every threshold of the §8.7 table with q ≥ 0.7 is a k = 0 mode: bisection on D1Q3
+reproduces those β_c to 1% (relative). No prediction for q = 0.6, whose τ = 0.5001 threshold
+is set at width 12 and does not fit the trend.
+
+**W2.2 (wide gaps are safer).** For q ∈ {0.9, 0.99} and τ ∈ {0.501, 0.505}:
+- At widths 24, 48 and 96, the crossing mode is the fundamental gap sound mode, with
+  |arg λ| = π c_s/H within 10%.
+- C(w) = β_c(2q − 1)/(τ − ½) grows linearly in w: C(96)/C(48) ∈ [1.8, 2.1] and
+  C(48)/C(24) ∈ [1.6, 2.1].
+- So inf_w C is reached at w ≤ 4, and the default coefficient 8 is not broken by wide gaps.
+- The kill condition, as in the plan: if C(96) < C(24), the 1/H² gain argument is wrong and the
+  default is suspect.
+
+**W2.3 (closed form).** To follow, committed before any run at widths 48 or 96: a from the
+half-space reflection of D1Q3 BGK with rule (2), and from a(β_c) = νH/c_s³ a predicted β_c at
+widths 48 and 96.
