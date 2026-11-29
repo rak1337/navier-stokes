@@ -381,6 +381,28 @@ fn solve<P: Fn(f64, f64) -> f64>(
             e.len(), mass_rate, stag_rate, lead.abs(), lead.arg() / std::f64::consts::PI, lead.abs().ln(), top.join(" ")
         );
     }
+    if let Ok(which) = std::env::var("NSIM_MMS_ARNOLDI") {
+        // The staggered mode alone, by matrix-free Arnoldi (`crate::arnoldi`), which reaches
+        // grids the dense spectrum cannot. `cli` switches to plain CLI first, as above.
+        if which == "cli" {
+            l.set_wall_scheme(crate::lbm::WallScheme::Cli);
+        }
+        let mut opt = crate::arnoldi::ArnoldiOptions::default();
+        if let Some(k) = std::env::var("NSIM_ARNOLDI_KRYLOV").ok().and_then(|s| s.parse().ok()) {
+            opt.krylov = k;
+        }
+        let t = Instant::now();
+        let m = crate::arnoldi::staggered_mode(&l, &opt);
+        let ritz: Vec<String> = m.ritz.iter().map(|z| format!("{:.10}@{:.4}pi", z.abs(), z.arg() / std::f64::consts::PI)).collect();
+        eprintln!(
+            "arnoldi n={} u_max={:.6} lambda={:.12}{:+.3e}i abs={:.12} rate={:.5e} rate/u_max2={:.5} residual={:.2e} estimate={:.2e} matvecs={} cycles={} seconds={:.1} ritz: {}",
+            m.n, u_max, m.lambda.re, m.lambda.im, m.lambda.abs(), m.rate(), m.rate() / (u_max * u_max), m.residual, m.estimate, m.matvecs, m.cycles,
+            t.elapsed().as_secs_f64(), ritz.join(" ")
+        );
+        if m.estimate > opt.tol {
+            eprintln!("warning: arnoldi did not converge (estimate {:.1e} > {:.0e}); raise NSIM_ARNOLDI_KRYLOV", m.estimate, opt.tol);
+        }
+    }
     MmsPoint {
         n,
         walls,

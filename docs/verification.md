@@ -741,8 +741,9 @@ plain CLI keeps |λ| = 1 to 4e-12 for Poiseuille flows up to u = 0.08, and the d
 Bouzidi rates (−7.32e-3) do not move with the flow. The u² growth of §8.2 needs a curved wall,
 where the cut fractions vary along the boundary.
 
-**In the annulus it is a single eigenvalue ∝ u².** At N = 16, τ = 0.8 (1,116 unknowns), plain
-CLI has one eigenvalue near −1 whose rate scales as u_max²:
+**In the annulus its rate is ∝ u².** At N = 16, τ = 0.8 (1,116 unknowns), plain CLI has one
+growing mode near −1 whose rate scales as u_max². At Re = 2 it is a complex-conjugate pair,
+arg λ = ±(π − 8.5e-6), not a real eigenvalue:
 
 | Re | Plain CLI, period-2 rate | Mass mode rate |
 | ---: | ---: | ---: |
@@ -760,6 +761,29 @@ period-2 mode is no longer the least damped: at N = 16, Re = 2, damped CLI (β =
 default), β = 1 and Bouzidi all lead with a bulk mode near −3.55e-2, and at N = 24, Re = 5 the
 damped period-2 rate is −2.97e-2 behind a bulk mode at −1.65e-2. At τ = 0.51 the damped and
 Bouzidi leading rates are −1.95e-3 and −2.01e-3.
+
+**Larger grids, by matrix-free Arnoldi.** `src/arnoldi.rs` finds the staggered mode alone from
+Jacobian-vector products, by Arnoldi on (I − J)/2, which maps λ = −1 to the dominant
+eigenvalue. At N = 16, Re = 2 it gives |λ| = 1.000049932693 against the dense 1.000049932694.
+Plain CLI at τ = 0.8, Re = 5, with each residual ‖Jz − λz‖ ≤ 1e-11:
+
+| N | unknowns | u_max | period-2 rate | rate/u_max² | λ |
+| ---: | ---: | ---: | ---: | ---: | --- |
+| 32 | 4,680 | 0.0601 | 7.313e-5 | 0.0203 | pair, ±(π − 2.0e-5) |
+| 64 | 17,892 | 0.0300 | 8.295e-6 | 0.0092 | real |
+| 128 | 72,288 | 0.0150 | 3.670e-7 | 0.0016 | real |
+
+At N = 64 this confirms the Lyapunov exponent of §8.2 by an independent method (7.5e-6 in its
+table, 8.30e-6 here). Plain CLI still grows at N = 128, but rate/u_max² is not constant in N:
+it falls by 2.2× from N = 32 to 64 and by 5.6× from 64 to 128. So the growth is not a fixed
+coefficient times u², and it depends on the grid's cut fractions. At N = 128 the next mode on
+the branch is 1.8e-6 below the leading one, and a Krylov dimension of 500 is needed.
+
+```bash
+cargo build --release --no-default-features --features f64 --target-dir target/f64
+for n in 32 64; do NSIM_MMS_ARNOLDI=cli target/f64/release/nsim study mms --n $n --walls cli-damped --collision trt --tau 0.8 --re 5 -o out/wp3; done
+NSIM_ARNOLDI_KRYLOV=500 NSIM_MMS_ARNOLDI=cli target/f64/release/nsim study mms --n 128 --walls cli-damped --collision trt --tau 0.8 --re 5 -o out/wp3
+```
 
 **How fast the lag damps the mode.** In the channel at q = 0.3, τ = 0.8, the period-2 rate is:
 

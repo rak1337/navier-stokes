@@ -125,7 +125,8 @@ and hardly depends on Λ (7.0·10⁻⁶ to 7.9·10⁻⁶ at Re = 5 for Λ from 1
 **The spectrum.** The Jacobian of one step about the converged state, over the populations and
 the lagged wall history, is built by central differences (exact to about 10⁻¹² because the step
 is at most quadratic in f) and all its eigenvalues computed. At N = 16, τ = 0.8 (1,116 unknowns),
-plain CLI has a single real eigenvalue near −1, with rate 3.16·10⁻⁶, 1.26·10⁻⁵, 4.99·10⁻⁵ and
+plain CLI has one growing mode near −1 (at Re = 2 a complex-conjugate pair 8.5·10⁻⁶ off the
+real axis), with rate 3.16·10⁻⁶, 1.26·10⁻⁵, 4.99·10⁻⁵ and
 1.94·10⁻⁴ at Re = 0.5, 1, 2 and 4: a factor four per doubling of u. Flow along a flat wall does
 not drive it: in a flat channel at q = 0.3, plain CLI keeps |λ| = 1 to 4·10⁻¹² for Poiseuille
 flows up to u = 0.08. The growth needs a wall whose cut fractions vary along the boundary.
