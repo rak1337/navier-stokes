@@ -51,7 +51,10 @@ solution, a period-2 momentum j ∝ (−1)^(x+t) that nothing in the scheme damp
 a full one-step delay of the halfway term and recommend the corrected rules MGULI and MGDLI,
 which do not support it. @Ginzburg2023 restate the staggered invariants for the LI+ family and
 note that CLI and MR1 "may not converge" at intermediate Reynolds numbers, suggesting the
-staggered solutions as a cause. Single-node schemes take values from the previous step for
+staggered solutions as a cause. Their LI+ family already admits a fixed blend I(t) ∈ [0, 1] of
+current and previous-step values in the neighbour term, which leaves the steady state unchanged
+and sets the boundary time step; the halfway term stays at the current step. Single-node
+schemes take values from the previous step for
 locality [@ZhaoYong2017; @Marson2021], and @Zhao2026 proves rest-state stability of TRT with
 reversible walls, which excludes interpolated rules.
 
@@ -390,9 +393,11 @@ and the curved wall are checked only at the points reported. Near q = 1 the lag 
 construction. All tests are two-dimensional, D2Q9, TRT at Λ = 3/16 (with Λ-independence of the
 staggered diffusivity checked for 1/12 to 1). The Lyapunov estimates run for 60,000 steps and
 only their sign is claimed. The disk bed of §3 and §5 is one realisation of 16 disks; its
-resolution error is a scatter of about 0.15% with no measurable order. We have not read
-@Ginzburg2003 or the later sections of @Ginzburg2008 against these results; @Ginzburg2023 summarise both and describe no partial lag
-on the halfway term.
+resolution error is a scatter of about 0.15% with no measurable order. For prior partial lags of the halfway term we read
+@Ginzburg2023 and @Silva2022 in full and ran keyword searches; neither paper has one, and the
+only previous-step blends in them act on the neighbour term. We have not yet read @Ginzburg2003,
+@Ginzburg2008 beyond its delay and MGULI/MGDLI rules as others summarise them, or the papers
+that cite it.
 
 # 9. Reproducibility
 
