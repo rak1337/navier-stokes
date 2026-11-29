@@ -360,3 +360,92 @@ q = 0.01, plain CLI is neutral (3e-11). The damped rule is damped there at Λ = 
 8 cells wide or have a period of 3 along the wall, and k = π/3 needs a period of 6. This refutes
 the paper's earlier sentence that every rest configuration tested was damped, so that sentence
 goes.
+
+## WP4. Porous media at moderate Re
+
+Written 2026-11-29, before any forward run of plain CLI, MGLI or Bouzidi beyond two pilots.
+
+**Setup** (`src/porous.rs`, `examples/wp4_porous.rs`; `nsim study porous` is not wired in yet
+because `src/main.rs` carries unrelated uncommitted work).
+- The bed is 16 equal disks in a periodic unit square, at porosity φ = 0.5 or 0.7. The disks
+  start on a 4 × 4 lattice and take 2,000 hard-disk Monte Carlo sweeps (seed 1). Every surface
+  gap is at least r/4; the realised minimum is 0.253r at φ = 0.5 and 0.297r at φ = 0.7.
+- It is sampled on an L × L grid with d = 2rL, so d = 25.5 cells at φ = 0.5 and L = 128.
+- TRT runs at Λ = 3/16. A body force F along x ramps linearly from rest over
+  max(2000, (L/8)²/ν) steps.
+- Mass is restored after every step. A correction every 8 steps, as in `mms.rs`, is a period-8
+  kick. Its ω = π component kept a neutral 2.5e-6 one-step oscillation in damped CLI, which a
+  residual over an even interval cannot see.
+- k = ν u_s/F with u_s = Σ_fluid u_x/L², and Re = u_s d/ν.
+- Two residuals, both relative, over fluid cells: R₂₀₀ = ‖u(t) − u(t − 200)‖/‖u‖ (the usual
+  test, even interval) and the one-step S = ‖u(t) − u(t − 1)‖/‖u‖, which sees the staggered
+  mode. "Converged" means both are below 1e-10.
+
+**Pilots (damped CLI and one Bouzidi, used to size the runs).**
+- φ = 0.5, L = 128: k/d² = 3.5993e-3 at τ = 0.52 and τ = 0.8, the same to 1e-5. Bouzidi gives
+  3.6507e-3 at τ = 0.8.
+- φ = 0.7: k/d² = 3.73e-2.
+- Damped CLI converges at Re = 0.1–24.7 (τ = 0.52) in 55,000–81,000 steps, at 115–130 MLUPS.
+- At L = 128 and τ = 0.52, u_max ≤ 0.1 allows Re ≲ 45.
+
+**The staggered rate about the damped steady state** (WP3 Arnoldi on plain CLI's step, φ = 0.5,
+L = 128). The slowest transient's decay is fitted from damped-CLI histories where 1e-9 < R₂₀₀ <
+1e-3.
+
+| τ | Re | u_max | plain-CLI σ (per step) | mode residual | transient decay | σ/decay |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0.52 | 0.100 | 0.0003 | +4.05e-8 | 8e-9 | — | — |
+| 0.52 | 0.999 | 0.0029 | +2.53e-7 | 8e-6 | 4.2e-4 | 6e-4 |
+| 0.52 | 9.47 | 0.0251 | +1.02e-5 | 1e-4 | 6.0e-4 | 0.017 |
+| 0.52 | 24.7 | 0.0550 | +1.33e-4 | 4e-6 | 1.11e-3 | 0.12 |
+| 0.52 | 31.2 | 0.0658 | +2.02e-4 | 6e-9 | 1.09e-3 | 0.19 |
+| 0.8 | 0.100 | 0.0044 | +7.47e-7 | 3e-6 | 7.9e-4 | 9e-4 |
+| 0.8 | 0.999 | 0.0435 | +8.93e-6 | 2e-10 | 9.1e-4 | 0.010 |
+
+- σ > 0 at every point: plain CLI's staggered mode grows with any flow through this bed.
+- At τ = 0.8, σ ∝ Re^1.08, linear in u as WP1 predicts for walls not aligned with the lattice.
+- At τ = 0.52 it steepens: exponents 0.8, 1.6, 2.7 and 1.8 between successive points.
+- The Re = 9.47 rate has a mode residual 10× its value, so it is the least certain entry.
+
+**W4.1 (the plan's onset criterion is not where failure happens).** The plan's criterion is σ
+overtaking the slowest transient's decay. Extrapolating σ/decay (log-log slope 1.9–2.0 over the
+last three τ = 0.52 points) puts that at Re ≈ 70–75 (35–150). That is beyond u ≤ 0.1 at L = 128, so
+by that criterion plain CLI converges at every reachable Re. The prediction instead is that
+failure is set by the seeded amplitude.
+- The start-up seeds the mode at a one-step amplitude A₀, read at the end of the ramp of each
+  plain run. It then grows as A₀e^{σt}.
+- R₂₀₀ sees it as 200σA(t).
+- So under the usual R₂₀₀ test alone, plain CLI stops converging where
+  200σA₀e^{σt_c} = 1e-10, with t_c the damped run's convergence time (75k, 64k and 53k steps at
+  Re = 1, 9.5 and 24.7).
+- With σ interpolated log-log in Re, this gives Re* ≈ 12 for A₀ = 1e-8, 6 for 1e-7 and 20 for
+  1e-10.
+- Prediction: the measured onset of R₂₀₀-failure at τ = 0.52 (Re = 1, 3, 5, 8, 12, 16, 20, 25
+  and 31, at most 2M steps) lies within a factor of 2 of the Re* computed from the measured A₀.
+
+**W4.2 (the one-step test).**
+- If A₀ ≥ 1e-10, then since σ > 0, S never falls below 1e-10. Plain CLI then fails the full test
+  at every Re, including 0.1.
+- Where σ·2M > ln(1/A₀) (τ = 0.52, Re ≳ 10; τ = 0.8, Re ≳ 1) the mode reaches O(1) within 2M
+  steps and the run blows up.
+- Damped CLI meets both tests at every Re.
+
+**W4.3 (the rate is the rate).** In plain-CLI forward runs where 2M steps give at least 10
+e-folds (τ = 0.52, Re ≥ 9.5; τ = 0.8, Re = 1), the late-time growth rate of S matches the
+Arnoldi σ within a factor of 2. A mismatch beyond that means the mode in the runs is not the
+one Arnoldi finds.
+
+**W4.4 (τ spread).** At Re = 0.1 and L = 128, over τ ∈ {0.51, 0.52, 0.6, 0.8, 1, 1.5, 2}, for
+φ = 0.5 and 0.7:
+- Damped CLI's spread (max − min)/mean of k is ≤ 1e-4.
+- MGLI has CLI's steady state, so where it converges its k equals damped CLI's to 1e-6.
+- Bouzidi's spread is ≥ 1e-2, at least 100× damped CLI's. The plan asked for ≥ 10×.
+
+**W4.5 (order).**
+- At Re = 0.1, τ = 0.8 and L = 128, 256, 512, damped CLI's observed order is in [1.5, 2.5].
+- The Richardson-extrapolated k of damped CLI and Bouzidi agree within 0.5%.
+- The disks are fixed in box units, so q changes with L and the order may be erratic. If so,
+  that is reported, not hidden.
+
+**Kill criterion, from the plan.** If plain CLI converges under both tests at every reachable Re,
+WP4 becomes one paragraph.
