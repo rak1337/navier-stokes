@@ -1321,6 +1321,38 @@ for t in 0.51 0.52 0.6 0.8 1 1.5 2; do target/f64/release/examples/wp4_porous ru
 for L in 128 160 192 224 256 288 320 384 448 512; do target/f64/release/examples/wp4_porous run 0.5 $L 0.8 0.1 cli-damped,bouzidi; done
 ```
 
+### 8.10 An independent reference
+
+`paper/reference/` re-derives the main numbers with a separate code. It is Python standard
+library only, written from the paper's Eqs. (1)–(3), with its own eigenvalue solver (Hessenberg
+QR) and Arnoldi. Only the problem definitions are shared with `nsim`: the geometry, Re, Guo
+forcing, link fractions by bisection, the halfway fallback for thin gaps, and the mass correction.
+
+| Quantity | Reference | `nsim` |
+| --- | ---: | ---: |
+| Smallest stable q, 12-cell channel, τ = 1000, β = ¼ (D2Q9) | 0.071323 | 0.0713 |
+| The same in D3Q19 | 0.071343 | — |
+| Smallest growing β, q = 0.9, τ = 0.505, widths 2–8 (width 3) | 0.09350 | 0.0935 |
+| Plain-CLI period-2 rate, N = 16 annulus, τ = 0.8, Re = 0.5 | 3.1565e-6 | 3.16e-6 |
+| Re = 1 | 1.2596e-5 | 1.26e-5 |
+| Re = 2 | 4.9926e-5 | 4.9931e-5 |
+| Re = 4 | 1.9398e-4 | 1.94e-4 |
+
+In D3Q19, a channel between the planes y − x/2 = const (about 4.5 cells apart along the normal,
+modes with k_z and k_t in {0, π}) was checked at four placements. With the default lag it is
+damped at τ = 0.505, 0.8, 2 and 32. With β = ¼ at τ = 1000 it grows (+0.114 per step) only at the
+two placements that have a link at q = 0.033 < 1/14.
+
+Reproduce (from `paper/reference/`):
+
+```bash
+python3 checks.py bound
+python3 checks.py bound3d
+python3 checks.py betac
+python3 checks.py oblique
+python3 annulus.py 16 0.8 0.5 1 2 4
+```
+
 ## 9. Open items
 
 * Steady lift in 2D-1 converges at order 1.7 only. The reference lies inside its GCI of 3.6%, but

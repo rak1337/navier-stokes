@@ -538,3 +538,69 @@ over L = 128–512 (ten resolutions):
 **Kill criterion: not triggered.** Plain CLI fails the one-step test at Re = 0.1 for most τ and
 at every Re ≥ 4.9 (τ = 0.52), and from Re = 11 it gives the wrong permeability by an order of
 magnitude or blows up. Damped CLI gives the CLI steady state in every case.
+
+## WP5. An independent reference code
+
+Written 2026-12-02, before any line of the reference code.
+
+**Change of method.** The plan asked for NumPy, SciPy, SymPy and mpmath, which would be a PyPI
+download. The three checks are small, so the reference uses the Python standard library only, in
+`paper/reference/`. That needs no download, and it has no dependencies shared with anything else.
+It is written from the paper's Eqs. (1)–(3) and the problem definitions only. Those are the
+geometry, Re, Guo forcing with TRT, the link fractions found by bisection, and the fallback to
+halfway bounce-back when x_f + c_i is solid; they were read from `src/mms.rs`, `src/spectrum.rs`
+and `src/lbm.rs`. No kernel code is ported. Eigenvalues come from its own complex Hessenberg
+QR. For the annulus they come from Arnoldi on P = (I − J)/2, with J·v from central differences
+of the step.
+
+**Predictions.**
+- **W5.1 (bound 5).** In the 12-cell flat channel (D2Q9, TRT Λ = 3/16, three cells along the
+  wall, so wavenumbers 0 and ±2π/3), τ = 1000, fixed β = ¼ on every link: the smallest stable q
+  is 0.0713 ± 0.0002. `nsim` gives 0.0713 and the bound gives 0.0714.
+- **W5.2 (one β_c point).** At q = 0.9, τ = 0.505, modes uniform along the wall, widths 2–24:
+  the smallest growing fixed β is 0.0935 within 0.5%, set by width 3 or 4.
+- **W5.3 (u² growth).** N = 16 annulus, τ = 0.8. The base is the damped-CLI steady state with
+  mass restored every 8 steps; then plain CLI's step is linearised. The period-2 growth rates at
+  Re = 0.5, 1, 2 and 4 match `nsim`'s 3.16e-6, 1.26e-5, 4.99e-5 and 1.94e-4 within 1%. Rate/u_max²
+  is constant within 3% over the four. The annulus has 124 fluid cells (1,116 unknowns).
+- **W5.4 (3D, flat).** D3Q19 TRT, the same 12-cell flat channel at τ = 1000, fixed β = ¼: the
+  smallest stable q is again 0.0713 ± 0.0003, because (5) is a per-link argument and every link
+  of a flat wall has the same q.
+- **W5.5 (3D, oblique).** D3Q19 at rest, a channel whose walls are planes x/2 − y = const
+  (normal (1, −2, 0), cutting the lattice obliquely), modes with k_z = 0 and k_z = π. With the
+  default (3), nothing grows at τ = 0.505, 0.8, 2 and 32. With a fixed β = ¼ at τ = 1000, a
+  placement with some link at q < 1/14 grows, and a placement whose links all have q ≥ 0.1 does
+  not.
+
+**Kill criterion.** If W5.1–W5.3 miss and the miss traces to `nsim` rather than to the
+reference, the affected numbers in the paper are withdrawn until the cause is found.
+
+### WP5 results (2026-12-02)
+
+The reference is in `paper/reference/`, and the raw output is in `out/wp5/`.
+
+| | Prediction | Reference | `nsim` | Verdict |
+| --- | --- | --- | --- | --- |
+| W5.1 | q_c = 0.0713 ± 0.0002 (D2Q9, τ = 1000, β = ¼) | 0.071323 | 0.0713 | hit |
+| W5.2 | β_c = 0.0935 within 0.5%, from width 3 or 4 | 0.09350 (width 3; widths 2–8 bisected, 12–24 damped at 1.005 β_c) | 0.0935 | hit |
+| W5.3 | rates within 1% | 3.1565e-6, 1.2596e-5, 4.9926e-5, 1.9398e-4 at Re = 0.5, 1, 2, 4 | 3.16e-6, 1.26e-5, 4.99e-5, 1.94e-4 (4.9931e-5 at Re 2 from a fresh run) | hit (0.01% at Re 2) |
+| W5.3 | rate/u_max² constant within 3% | 0.02185, 0.02180, 0.02160, 0.02098: 4.0% spread | the same ratios | **missed as written** |
+| W5.4 | D3Q19 flat q_c = 0.0713 ± 0.0003 | 0.071343 | — | hit |
+| W5.5 | oblique D3Q19: default damped everywhere; β = ¼ at τ = 1000 grows iff some link q < 1/14 | default damped in all 16 cases (4 placements × τ = 0.505, 0.8, 2, 32; k_z, k_t ∈ {0, π}); β = ¼ grows (+0.114) only in the two placements with min q = 0.033; the two with min q = 0.133 and 0.147 decay | — | hit |
+
+**Notes.**
+- **One reference bug, found by the comparison.** The first annulus run linearised the step
+  without the body force, which enters through u = (j + F/2)/ρ and the Guo source. That run gave
+  2.36e-5 at Re = 2. The force belongs in the step by definition, and with it the rate is
+  4.9926e-5. The two base states agree to 3e-4 relative velocity (the reference finds the
+  field's peak speed by refinement, `nsim` by a 400 × 201 sample, a 6e-5 difference in
+  amplitude), and their L2 errors are 0.15553 and 0.15542.
+- **The u² miss.** Both codes give the same 4% drift in rate/u_max² from Re = 0.5 to 4. That is a
+  property of the scheme (u⁴ terms at u_max = 0.096), not a disagreement. The paper's "a factor
+  four per doubling" holds as 3.99, 3.96 and 3.89.
+- **3D scope.** The oblique channel is narrow: about 4.5 cells between the walls along the
+  normal (the planes are 5 or 5.25 cells apart in y). Its modes are restricted to k_z, k_t ∈
+  {0, π}. It tests the per-link argument of (5), not 3D flow.
+- **Kill criterion.** Not triggered.
+- The plan's NumPy/SciPy stack was replaced by the standard library, which avoided the PyPI
+  download.

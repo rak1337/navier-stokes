@@ -390,8 +390,11 @@ The bounds of §4 are derived (4.1) or measured (4.2) for a flat wall at rest. W
 curved wall they are checked by spectra at N ≤ 24 and by Lyapunov exponents at N = 64 and 128,
 not proved. The viscous coefficient 8 is set from channel thresholds at widths 2–24; the corner
 and the curved wall are checked only at the points reported. Near q = 1 the lag is weak by
-construction. All tests are two-dimensional, D2Q9, TRT at Λ = 3/16 (with Λ-independence of the
-staggered diffusivity checked for 1/12 to 1). The Lyapunov estimates run for 60,000 steps and
+construction. All flows are two-dimensional, D2Q9, TRT at Λ = 3/16 (with Λ-independence of the
+staggered diffusivity checked for 1/12 to 1). In D3Q19 only rest states are checked: the flat
+channel reproduces the threshold of (5) (q_c = 0.07134 at τ = 1000, β = ¼), and a narrow channel
+between oblique planes is damped with the default (3) at τ = 0.505–32 and grows with β = ¼ at
+τ = 1000 only when a link has q < 1/14. The Lyapunov estimates run for 60,000 steps and
 only their sign is claimed. The disk bed of §3 and §5 is one realisation of 16 disks; its
 resolution error is a scatter of about 0.15% with no measurable order. For prior partial lags of the halfway term we read
 @Ginzburg2023 and @Silva2022 in full and ran keyword searches; neither paper has one, and the
@@ -404,7 +407,10 @@ that cite it.
 The solver, the tests and every study above are in the `navier-stokes` repository
 (`src/lbm.rs` for the wall rules; `src/mms.rs`, `src/spectrum.rs`, `src/stability.rs` and
 `src/benchmark.rs` for the studies; `src/porous.rs` and `examples/wp4_porous.rs` for the disk
-bed). The spectra need the 64-bit build
+bed). An independent reference in `paper/reference/`, Python standard library only and written
+from Eqs. (1)–(3), reproduces the threshold of §4.1 (0.07132 against 0.0713), the β_c of §4.2 at
+q = 0.9, τ = 0.505 (0.09350 against 0.0935), and the four annulus rates of §3 to 0.2% or better.
+It also runs the D3Q19 rest checks of §8. The spectra need the 64-bit build
 (`cargo build --release --no-default-features --features f64`). Each table in
 `docs/verification.md` §8 ends with the commands that produce it; for example:
 
