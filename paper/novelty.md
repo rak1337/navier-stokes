@@ -82,7 +82,9 @@ bounce-back", "time-lagged", "previous time step" with "bounce-back", and "delay
   publication; no lag.
 - Weinmiller et al., PRE 113, 045302 (2026): fullway bounce-back, which "introduces" a one-step
   delay, that is β = 1 again; its partial weights blend collision rules at one time level.
-- Narváez, Yazdchi, Luding & Harting, J. Stat. Mech. P02038 (2013): paywalled, not read.
+- Narváez, Yazdchi, Luding & Harting, J. Stat. Mech. P02038 (2013), arXiv:1212.3705
+  (`paper/refs/narvaez2013.pdf`, read 2026-12-03): walls are mid-plane bounce-back; "staggered"
+  only in a reference title; nothing at t − 1.
 The 16 hits for "previous time step" with "bounce-back" are particle, free-surface and
 non-Newtonian papers; their titles and abstracts show nothing on interpolated-wall stability, and
 they were not opened. None of the checked papers has a partial lag of the halfway term. This is
@@ -114,8 +116,10 @@ the growth with flow, and the measurements in §3–§7.
 
 ## Still needed to close WP0
 
-- d'Humières & Ginzburg, Comput. Math. Appl. 58:823 (2009).
+- d'Humières & Ginzburg, Comput. Math. Appl. 58:823 (2009), DOI 10.1016/j.camwa.2009.02.008. It
+  is free in Elsevier's open archive, but ScienceDirect answers scripted downloads with an HTML
+  page and the browser with a CAPTCHA, so the PDF has to be saved by hand.
 - Khirevich, Ginzburg & Tallarek, J. Comput. Phys. (2015).
-- Optional: Narváez et al. 2013 (paywalled), and a Google Scholar cited-by pass from a browser
-  that Scholar does not block, to cover citing works missing from OpenAlex.
+- Optional: a Google Scholar cited-by pass from a browser that Scholar does not block, to cover
+  citing works missing from OpenAlex.
 - Optional: the PRE version of the 2003 paper, to confirm the report's p. 18 survived into it.
