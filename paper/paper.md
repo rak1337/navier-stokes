@@ -48,12 +48,17 @@ matters most in porous media, where a permeability that moves with τ is a calib
 CLI has a known weakness. @Ginzburg2008 [§5.4] show that halfway bounce-back, CLI and the
 multireflection rule MR1 satisfy their closure relations exactly and so support a staggered
 solution, a period-2 momentum j ∝ (−1)^(x+t) that nothing in the scheme damps. They remove it by
-a full one-step delay of the halfway term and recommend the corrected rules MGULI and MGDLI,
-which do not support it. @Ginzburg2023 restate the staggered invariants for the LI+ family and
+a full one-step delay of the halfway term, a remedy that goes back to @Cornubert1991 for
+bounce-back and that the preprint of @Ginzburg2003 applies to MR1, and they recommend the
+corrected rules MGULI and MGDLI, which do not support it. In closed boxes their companion study
+[@Ginzburg2008b, §3.1.2] finds that CLI solutions "may oscillate in time" when the staggered
+invariant is present initially, even when no link has q = 0, and that pairing CLI with
+MGULI/MGDLI on the adjacent walls suppresses the oscillation. @Ginzburg2023 restate the staggered invariants for the LI+ family and
 note that CLI and MR1 "may not converge" at intermediate Reynolds numbers, suggesting the
-staggered solutions as a cause. Their LI+ family already admits a fixed blend I(t) ∈ [0, 1] of
-current and previous-step values in the neighbour term, which leaves the steady state unchanged
-and sets the boundary time step; the halfway term stays at the current step. Single-node
+staggered solutions as a cause. Blends of the current and previous step in the neighbour term
+are also known: @Ginzburg2008 allow one in their MLI family, and the LI+ flag I(t) ∈ [0, 1] of
+@Ginzburg2023 leaves the steady state unchanged and sets the boundary time step. In all of these
+the halfway term is either at the current step or delayed in full. Single-node
 schemes take values from the previous step for locality [@ZhaoYong2017; @Marson2021], and
 @Zhao2026 proves rest-state stability of TRT with reversible walls, which excludes interpolated
 rules.
@@ -77,7 +82,8 @@ tables, with more cases than are shown here, are in `docs/verification.md` §8 o
 
 # 2. The scheme
 
-We use D2Q9 with the TRT collision at Λ = 3/16 unless stated. Let f*_i be post-collision
+We use D2Q9 [@Qian1992] with the TRT collision [@Ginzburg2008] at Λ = 3/16 unless stated, and
+body forces enter by the scheme of @Guo2002. Let f*_i be post-collision
 populations, ī the direction opposite to i, and κ = (1 − 2q)/(1 + 2q). For a wall link where
 c_ī points from x_f to the wall, plain CLI reconstructs the population entering the fluid as
 
@@ -293,7 +299,7 @@ converges at τ = 2, where plain CLI, with the same steady solution, diverges. A
 | Wall rule | L2 error over τ = 0.52–2 |
 | --- | --- |
 | Bouzidi, TRT | 1.49e-3 to 7.25e-3 |
-| Bouzidi, regularized BGK | 2.24e-3 to 1.96e-2 |
+| Bouzidi, regularized BGK [@Latt2006] | 2.24e-3 to 1.96e-2 |
 | damped CLI, TRT | 3.14e-3 to 3.31e-3 |
 
 The remaining CLI spread grows with u_max (0.075 at τ = 2): over τ = 0.51–0.8, where
@@ -381,9 +387,10 @@ In the box at rest over τ = 0.505–4 it has 61 of 144 configurations unstable,
 at N = 128 it diverges within 2,048 steps for τ = 0.51–0.6 and settles on a wrong state at τ = 2
 (L2 = 0.52); it converges at τ = 0.65–1.4.
 
-**MGULI and MGDLI** [@Ginzburg2008; @Ginzburg2023] take the halfway value and the interpolation
-from the current step and add a correction built from the previous step's pre-collision
-populations at the boundary node, with α̂ = 2q and 1/(2q) respectively. The correction vanishes
+**MGULI and MGDLI** [@Ginzburg2008; @Ginzburg2023] use the coefficients of the two Bouzidi
+branches, with halfway weight α̂ = 2q and 1/(2q) respectively, and add a local correction
+proportional to the non-equilibrium antisymmetric part at the boundary node [@Ginzburg2008,
+Eq. 5.5], which needs that node's pre-collision populations. The correction vanishes
 at a steady state, so they share CLI's solution; in our runs MGLI (MGULI for q < ½, MGDLI for
 q ≥ ½) agrees with damped CLI to four or more digits on the annulus and to all printed digits on
 Couette flow and in the disk bed. Their damping at rest is complementary. In a 12-cell channel
@@ -400,8 +407,8 @@ q = ½ both reduce to halfway bounce-back and leave the staggered mode exactly n
 from 0.505 to 8. Damped CLI needs no switch and damps q = ½ most strongly; it is weakest near
 q → 0 and q → 1, where (3) reduces the lag. With flow on the annulus MGLI, damped CLI and Bouzidi
 all have negative Lyapunov exponents at N = 64 and 128, Re = 5 and 20, τ = 0.505 and 0.8. MGLI
-stores the previous step's pre-collision populations at boundary nodes; damped CLI stores one
-value per wall link. Both run within the run-to-run spread of plain CLI on 2D-2.
+stores the pre-collision populations of boundary nodes; damped CLI stores one value per wall
+link. Both run within the run-to-run spread of plain CLI on 2D-2.
 
 The LI+ neighbour lag of @Ginzburg2023, applied to CLI, damps the staggered mode for q > ½ but
 makes it grow for q < ½ (+0.10 to +0.21 per step at q = 0.1) at every τ tried.
@@ -423,10 +430,11 @@ two-dimensional, D2Q9, TRT at Λ = 3/16 (with Λ-independence of the rate checke
 In D3Q19 only rest states are checked: the flat channel reproduces the threshold of (5)
 (q_c = 0.07134 at τ = 1000, β = ¼), and a narrow channel between oblique planes is damped with
 the default (3) at τ = 0.505–32 and grows with β = ¼ at τ = 1000 only when a link has q < 1/14.
-For prior partial lags of the halfway term we read @Ginzburg2023 and @Silva2022 in full and ran
-keyword searches; neither paper has one, and the only previous-step blends in them act on the
-neighbour term. We have not yet read @Ginzburg2003, @Ginzburg2008 beyond its delay and
-MGULI/MGDLI rules as others summarise them, or the papers that cite it.
+For prior partial lags of the halfway term we read @Ginzburg2008, @Ginzburg2008b, @Ginzburg2023,
+@Silva2022 and the report version of @Ginzburg2003 in full, and ran keyword searches. Every halfway-term
+delay in them is the full one, β = 1, and every partial blend of time levels acts on the
+neighbour term. We have not read @Cornubert1991, d'Humières and Ginzburg (2009), Khirevich,
+Ginzburg and Tallarek (2015), or a full list of the papers that cite @Ginzburg2008.
 
 # 9. Reproducibility
 
