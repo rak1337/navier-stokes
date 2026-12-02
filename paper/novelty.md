@@ -64,6 +64,31 @@ publisher's free copy through the OJS galley link), searched in its PDFKit text 
 "delay", "previous", "lag", "staggered", "invariant", "t − 1", "implicit" and "explicit", with
 §3.1.1–§3.1.2, §3.3, §4.1 and the conclusions read in context.
 
+Forward citations, 2026-12-03. Google Scholar answered from here only with its "unusual
+traffic" block, so the cited-by search used OpenAlex instead (work W2470003930, 561 citing works
+listed, 547 retrieved without an API key). Titles and the 336 available abstracts were searched
+for delay, time-lag, lagged, relaxed bounce, staggered, checkerboard, previous time, odd-even,
+period-2 and spurious oscillation. OpenAlex's full-text index (281 of the citing works) was
+searched for "staggered invariant(s)", "staggered solution(s)", "staggered mode", "delayed
+bounce-back", "time-lagged", "previous time step" with "bounce-back", and "delayed" with
+"halfway". The hits that were not already read were checked in their text:
+- Zecevic, Kirkpatrick & Armfield, ANZIAM J. 53 (2012): the staggered invariant of the bulk
+  scheme (after Zanetti), removed by changing the discretisation; no wall rule.
+- Narváez et al., J. Stat. Mech. P11026 (2010), arXiv v3: "staggered" only in the title of a
+  cited Qian paper; walls are simple bounce-back and a midplane rule; nothing at t − 1.
+- Wissocq, Coreixas & Boussuge (2020), arXiv v1: "staggered" only in a reference; bulk
+  stability, no wall rule.
+- Mattila, PhD thesis, Jyväskylä (2010): "halfway" is halfway reflection, "delayed" is about
+  publication; no lag.
+- Weinmiller et al., PRE 113, 045302 (2026): fullway bounce-back, which "introduces" a one-step
+  delay, that is β = 1 again; its partial weights blend collision rules at one time level.
+- Narváez, Yazdchi, Luding & Harting, J. Stat. Mech. P02038 (2013): paywalled, not read.
+The 16 hits for "previous time step" with "bounce-back" are particle, free-surface and
+non-Newtonian papers; their titles and abstracts show nothing on interpolated-wall stability, and
+they were not opened. None of the checked papers has a partial lag of the halfway term. This is
+a forward-citation search through one index, not an exhaustive one: about 40% of the citing
+works have no abstract in OpenAlex and about half have no indexed full text.
+
 ## Interim decision (updated 2026-12-02)
 
 No source read so far has a fixed blend 0 < β < 1 of the halfway term. Every halfway-term delay
@@ -71,8 +96,8 @@ found is the full one, β = 1: for bounce-back in Cornubert (1991), for MR1 in t
 and as Eq. (5.30) in the 2008 paper. The 2008 companion paper (CiCP 3:519) has no
 previous-step wall rule at all. Every partial blend of time levels found is on the
 neighbour term: the MLI family's "combined" neighbour value (2008, §5.2.2) and the LI+ flag I(t)
-(2023). The gate is still not closed, because the 2009 paper, Khirevich et al. 2015 and a real
-cited-by search are missing.
+(2023). An OpenAlex forward-citation search of the 2008 paper (2026-12-03) found none either.
+The gate is still not closed, because the 2009 paper and Khirevich et al. 2015 are unread.
 
 What is already published, and what the draft must therefore not claim as new:
 - A previous-step value in an interpolated wall rule that leaves the steady state unchanged:
@@ -91,6 +116,6 @@ the growth with flow, and the measurements in §3–§7.
 
 - d'Humières & Ginzburg, Comput. Math. Appl. 58:823 (2009).
 - Khirevich, Ginzburg & Tallarek, J. Comput. Phys. (2015).
-- The Google Scholar "cited by" list of the 2008 paper, searched for "delay", "time-lagged",
-  "relaxed bounce-back" and "staggered".
+- Optional: Narváez et al. 2013 (paywalled), and a Google Scholar cited-by pass from a browser
+  that Scholar does not block, to cover citing works missing from OpenAlex.
 - Optional: the PRE version of the 2003 paper, to confirm the report's p. 18 survived into it.

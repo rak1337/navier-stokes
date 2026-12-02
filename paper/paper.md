@@ -433,8 +433,9 @@ the default (3) at τ = 0.505–32 and grows with β = ¼ at τ = 1000 only when
 For prior partial lags of the halfway term we read @Ginzburg2008, @Ginzburg2008b, @Ginzburg2023,
 @Silva2022 and the report version of @Ginzburg2003 in full, and ran keyword searches. Every halfway-term
 delay in them is the full one, β = 1, and every partial blend of time levels acts on the
-neighbour term. We have not read @Cornubert1991, d'Humières and Ginzburg (2009), Khirevich,
-Ginzburg and Tallarek (2015), or a full list of the papers that cite @Ginzburg2008.
+neighbour term. A search of the 547 works that OpenAlex lists as citing @Ginzburg2008, by title,
+abstract and indexed full text, found no partial lag either. We have not read @Cornubert1991,
+d'Humières and Ginzburg (2009) or Khirevich, Ginzburg and Tallarek (2015).
 
 # 9. Reproducibility
 
