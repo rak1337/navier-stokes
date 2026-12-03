@@ -60,6 +60,10 @@ All notable changes to this project. Versions follow [Semantic Versioning](https
 
 ### Changed
 
+- **Faster CPU kernel.** Cells away from the grid edges skip the edge tests when they read their
+  neighbours. The `cylinder` scenario goes from 99 to 116 MLUPS and the race car from 95 to 110
+  (Apple M4, 10 threads, old and new run alternately), with identical `history.csv` files.
+  `examples/kernel_bench.rs` times the solver without rendering or output.
 - The JOSS software paper moved to `paper/joss/`; `paper/paper.md` is now the methods paper on
   damped CLI.
 

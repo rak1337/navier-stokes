@@ -419,6 +419,21 @@ impl Ctx<'_> {
         (v, false)
     }
 
+    /// [`Ctx::fetch`] for a cell with no edge within one cell: the upstream neighbour is always
+    /// on the grid, so only the obstacle test remains.
+    #[inline(always)]
+    fn fetch_interior<const SPECIAL: bool>(&self, i: usize, x: i32, y: i32, idx: usize) -> (Real, bool) {
+        let s = (idx as isize - CX[i] as isize - CY[i] as isize * self.nx as isize) as usize;
+        if self.solid[s] {
+            let own_bounce = self.f[idx * Q + OPP[i]];
+            if SPECIAL {
+                return (self.bounce(i, x, y, idx, own_bounce), true);
+            }
+            return (own_bounce, true);
+        }
+        (self.f[s * Q + i], false)
+    }
+
     #[cold]
     #[inline(never)]
     #[allow(clippy::too_many_arguments)]
@@ -1021,6 +1036,7 @@ impl Lbm {
             py: self.edges.periodic_y(),
             tau: self.tau,
         };
+        let ny = self.ny;
         let solid = &self.solid;
         let tau = self.tau;
         let cs2 = self.smagorinsky * self.smagorinsky;
@@ -1057,6 +1073,7 @@ impl Lbm {
             .enumerate()
             .map(|(y, (((fo, rr), uxr), uyr))| {
                 let mut acc = [0.0f64; 2];
+                let y_inner = y > 0 && y + 1 < ny;
                 for x in 0..nx {
                     let idx = y * nx + x;
                     let out = &mut fo[x * Q..x * Q + Q];
@@ -1069,11 +1086,17 @@ impl Lbm {
                     }
                     let mut fi = [0.0 as Real; Q];
                     let mut hit = 0u16;
-                    for (i, slot) in fi.iter_mut().enumerate() {
-                        let (v, h) = ctx.fetch::<SPECIAL>(i, x as i32, y as i32, idx);
-                        *slot = v;
-                        if h {
-                            hit |= 1 << i;
+                    if y_inner && x > 0 && x + 1 < nx {
+                        for (i, slot) in fi.iter_mut().enumerate() {
+                            let (v, h) = ctx.fetch_interior::<SPECIAL>(i, x as i32, y as i32, idx);
+                            *slot = v;
+                            hit |= (h as u16) << i;
+                        }
+                    } else {
+                        for (i, slot) in fi.iter_mut().enumerate() {
+                            let (v, h) = ctx.fetch::<SPECIAL>(i, x as i32, y as i32, idx);
+                            *slot = v;
+                            hit |= (h as u16) << i;
                         }
                     }
 

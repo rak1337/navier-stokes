@@ -257,15 +257,15 @@ while running and writes the whole-run figure to `run.txt`. Measured on an Apple
 
 | Solver | Case | MLUPS |
 | --- | --- | --- |
-| CPU, 32-bit, 10 threads (rayon) | race car, 0.34 to 2.7 million cells | 96 to 104 |
+| CPU, 32-bit, 10 threads (rayon) | race car, 0.34 to 2.7 million cells | 99 to 112 |
 | GPU (Metal, wgpu), studio | race car | 400 to 609 |
 
-The CPU figure includes rendering and output. At 100 MLUPS the default race car run, 1.36 million
-cells for 92 000 steps, takes about 21 minutes; the default cylinder (230 400 cells, 24 000 steps)
-takes 52 seconds at 107 MLUPS. Peak memory
-for the 1.36 million cell grid was 216 MB. The CPU solver uses about 9 of the 10 cores; more cores
-and more memory bandwidth should scale it, but no other machine has been measured yet. If you run
-on another machine, the `machine` and `cost` lines of `run.txt` make the numbers comparable.
+The CPU figure includes rendering and output. The default race car run, 1.36 million cells for
+92 000 steps, took 19m 37s at 106 MLUPS. The default cylinder (230 400 cells, 24 000 steps) took 51
+seconds at 109 MLUPS, the median of three runs that ranged from 44 to 60 seconds. Other programs
+were using part of the CPU during these runs. Peak memory for the 1.36 million cell grid was 283 MB.
+The CPU solver uses about 9 of the 10 cores; more cores and more memory bandwidth should scale it,
+but no other machine has been measured yet. If you run on another machine, the `machine` and `cost` lines of `run.txt` make the numbers comparable.
 
 ## Validation
 

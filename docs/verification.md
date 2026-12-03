@@ -374,12 +374,15 @@ blockage raises it. This is a sanity check of the program's own scenario. The Sc
 
 ## 7. Throughput
 
-The kernel is limited by memory bandwidth: each cell update reads and writes nine populations.
+Each cell update reads and writes nine populations. Memory bandwidth is not the only limit: skipping
+the edge tests for interior cells made the kernel faster without changing its memory traffic.
 On the development machine (Apple M4 Mac mini, 10 cores, 16 GB, 32-bit floats) the `cylinder`
-scenario runs at about 108 MLUPS (million lattice updates per second) on the CPU, median of five
-20 000-step runs. Before the changes in this round (curved walls, the profile inlet and the
-forcing fix) it ran at about 112 MLUPS, so they cost about 3–4%, which is close to the
-run-to-run spread of ±3%. The GPU solver runs 400–609 MLUPS on the same machine.
+scenario runs at 116 MLUPS (million lattice updates per second) on the CPU, median of five
+20 000-step runs (107 to 120). The version without the interior fast path, run alternately with it,
+had a median of 99 (96 to 100), and the two wrote identical `history.csv` files. Other programs were
+using one to three cores at the time. Separate five-run sets of the new version had medians from 107
+to 124, so compare versions only by alternating them. `examples/kernel_bench.rs` times the solver
+without rendering or output. The GPU solver runs 400–609 MLUPS on the same machine.
 
 ```bash
 nsim run cylinder --steps 20000 --warmup 0 --every 20000 -o out/bench
