@@ -70,15 +70,16 @@ fn grid_uv(uv: vec2<f32>) -> vec2<f32> {
     return (s.view.xy + uv * s.view.zw) / s.grid.xy;
 }
 
-// Six-stop cyclic palette for the dye: magenta, coral, amber, mint, cyan, violet.
+// Six-stop cyclic palette for the dye (Obsidian & Gold): gold, ivory, steel, bronze,
+// champagne, slate.
 fn aurora(h: f32) -> vec3<f32> {
     var c = array<vec3<f32>, 6>(
-        vec3<f32>(0.96, 0.22, 0.72),
-        vec3<f32>(1.00, 0.40, 0.30),
-        vec3<f32>(1.00, 0.74, 0.26),
-        vec3<f32>(0.32, 0.96, 0.70),
-        vec3<f32>(0.22, 0.72, 1.00),
-        vec3<f32>(0.56, 0.38, 1.00),
+        vec3<f32>(0.95, 0.68, 0.22),
+        vec3<f32>(0.96, 0.92, 0.84),
+        vec3<f32>(0.58, 0.65, 0.78),
+        vec3<f32>(0.72, 0.42, 0.16),
+        vec3<f32>(1.00, 0.84, 0.55),
+        vec3<f32>(0.36, 0.45, 0.60),
     );
     let t = fract(h) * 6.0;
     let i = u32(floor(t)) % 6u;
@@ -101,10 +102,11 @@ fn inferno(t: f32) -> vec3<f32> {
 
 fn ice(t: f32) -> vec3<f32> {
     let x = clamp(t, 0.0, 1.0);
-    let a = vec3<f32>(0.02, 0.03, 0.08);
-    let b = vec3<f32>(0.05, 0.22, 0.60);
-    let c = vec3<f32>(0.15, 0.75, 0.95);
-    let d = vec3<f32>(1.10, 1.05, 1.00);
+    // Obsidian -> slate -> ivory -> gold.
+    let a = vec3<f32>(0.03, 0.03, 0.03);
+    let b = vec3<f32>(0.20, 0.25, 0.33);
+    let c = vec3<f32>(0.94, 0.90, 0.82);
+    let d = vec3<f32>(1.05, 0.76, 0.30);
     if (x < 0.4) { return mix(a, b, x / 0.4); }
     if (x < 0.75) { return mix(b, c, (x - 0.4) / 0.35); }
     return mix(c, d, (x - 0.75) / 0.25);
@@ -119,8 +121,8 @@ fn diverge(v: f32, n: vec3<f32>, p: vec3<f32>, bg: vec3<f32>) -> vec3<f32> {
 
 fn background(uv: vec2<f32>) -> vec3<f32> {
     let d = length((uv - vec2<f32>(0.5, 0.45)) * vec2<f32>(1.2, 1.0));
-    let inner = vec3<f32>(0.030, 0.038, 0.058);
-    let outer = vec3<f32>(0.010, 0.012, 0.020);
+    let inner = vec3<f32>(0.046, 0.041, 0.036);
+    let outer = vec3<f32>(0.012, 0.011, 0.010);
     return mix(inner, outer, smoothstep(0.0, 0.9, d));
 }
 
@@ -154,27 +156,27 @@ fn fs_scene(i: VOut) -> @location(0) vec4<f32> {
         let dens = clamp(c.x, 0.0, 1.0);
         let hue = c.y / max(c.x, 1e-4) + s.opts.w;
         var ink = aurora(hue);
-        if (look == 1u) { ink = mix(vec3<f32>(0.92, 0.95, 1.0), ink, 0.25); }
+        if (look == 1u) { ink = mix(vec3<f32>(0.96, 0.92, 0.84), ink, 0.25); }
         let grad = (dr - dl) * (dr - dl) + (dd - du) * (dd - du);
         let rim = th(sqrt(grad) * 6.0);
         let body = dens * (0.11 + 0.95 * act * act);
         // Vorticity sign as a faint warm/cool underglow where there is no dye.
-        let gcol = select(vec3<f32>(1.0, 0.33, 0.24), vec3<f32>(0.10, 0.62, 0.95), wv < 0.0);
+        let gcol = select(vec3<f32>(0.95, 0.62, 0.20), vec3<f32>(0.40, 0.50, 0.66), wv < 0.0);
         col += gcol * act * act * s.opts.y * 0.35 * (1.0 - dens);
         col += ink * (body * 1.25 + rim * 0.6 * (0.08 + act)) * s.opts.x;
         // Smoke shed from the obstacle walls: hot near the surface, cooling as it goes.
         let wall = clamp(c.w, 0.0, 1.0);
-        let smoke = mix(vec3<f32>(0.55, 0.75, 1.0), vec3<f32>(1.0, 0.92, 0.82), wall);
+        let smoke = mix(vec3<f32>(0.58, 0.64, 0.74), vec3<f32>(1.0, 0.90, 0.72), wall);
         col += smoke * wall * wall * (0.18 + 0.7 * act) * s.opts.x;
     } else if (look == 2u) {
-        col = diverge(th(wv * 0.8), vec3<f32>(0.10, 0.62, 0.95), vec3<f32>(1.0, 0.36, 0.22), bg);
+        col = diverge(th(wv * 0.8), vec3<f32>(0.40, 0.50, 0.66), vec3<f32>(0.95, 0.66, 0.22), bg);
         let line = 1.0 - smoothstep(0.0, 1.3, abs(fract(cw + 0.5) - 0.5) / cfw);
-        col += vec3<f32>(0.9, 0.95, 1.0) * line * s.opts.z * smoothstep(0.08, 0.5, abs(wv));
+        col += vec3<f32>(0.96, 0.92, 0.84) * line * s.opts.z * smoothstep(0.08, 0.5, abs(wv));
     } else if (look == 3u) {
         let sp = length(v.xy);
         col = ice(sp / 1.6) * 0.9;
     } else if (look == 4u) {
-        col = diverge(th(v.w * 1.4), vec3<f32>(0.20, 0.45, 1.0), vec3<f32>(1.0, 0.62, 0.18), bg);
+        col = diverge(th(v.w * 1.4), vec3<f32>(0.40, 0.50, 0.66), vec3<f32>(0.95, 0.66, 0.22), bg);
     } else if (look == 5u) {
         let t = (c.z - s.scales.z) / max(s.scales.w - s.scales.z, 1e-6);
         col = inferno(t) * 1.1;
@@ -182,7 +184,7 @@ fn fs_scene(i: VOut) -> @location(0) vec4<f32> {
                                     (textureSampleLevel(tink, lin, g - ty, 0.0).z - textureSampleLevel(tink, lin, g + ty, 0.0).z) * 6.0, 1.0));
         col *= 0.8 + 0.35 * max(dot(n, normalize(vec3<f32>(-0.4, -0.6, 0.7))), 0.0);
     } else {
-        col = diverge(th(sc), vec3<f32>(0.55, 0.35, 1.0), vec3<f32>(1.0, 0.75, 0.20), bg);
+        col = diverge(th(sc), vec3<f32>(0.40, 0.50, 0.66), vec3<f32>(0.95, 0.66, 0.22), bg);
         let line = 1.0 - smoothstep(0.0, 1.3, abs(fract(sc * 3.0 + 0.5) - 0.5) / sfw);
         col += vec3<f32>(1.0) * line * 0.12 * smoothstep(0.1, 0.6, abs(sc));
     }
@@ -206,7 +208,7 @@ fn solid_at(g: vec2<f32>) -> vec4<f32> {
         }
     }
     let k = smoothstep(0.3, 0.7, textureSampleLevel(cells, lin, g, 0.0).x);
-    let c = vec4<f32>(vec3<f32>(0.30, 0.31, 0.34) * k, k);
+    let c = vec4<f32>(vec3<f32>(0.32, 0.30, 0.28) * k, k);
     return p + c * (1.0 - p.a);
 }
 
@@ -229,7 +231,7 @@ fn fs_solids(i: VOut) -> @location(0) vec4<f32> {
     var rgb = o.rgb;
     if (a > 0.001) {
         let base = o.rgb / a;
-        let lit = base * (1.0 + 0.06 * (1.0 - g.y)) + vec3<f32>(0.75, 0.85, 1.0) * edge * facing * 0.3;
+        let lit = base * (1.0 + 0.06 * (1.0 - g.y)) + vec3<f32>(1.0, 0.90, 0.70) * edge * facing * 0.3;
         rgb = lit * a;
     }
     // Soft drop shadow, offset down and to the right.

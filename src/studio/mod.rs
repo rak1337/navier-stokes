@@ -35,11 +35,13 @@ use std::sync::mpsc::channel;
 use std::sync::{Arc, Mutex};
 use worker::{Analysis, ProbeData, Shared, View};
 
-const CORAL: Color32 = Color32::from_rgb(240, 122, 92);
-const TEAL: Color32 = Color32::from_rgb(86, 206, 186);
-const BG: Color32 = Color32::from_rgb(8, 9, 12);
-const PANEL: Color32 = Color32::from_rgb(20, 21, 25);
-const DIM: Color32 = Color32::from_rgb(138, 138, 143);
+// Obsidian & Gold.
+
+const GOLD: Color32 = Color32::from_rgb(217, 164, 65);
+const STEEL: Color32 = Color32::from_rgb(150, 164, 188);
+const BG: Color32 = Color32::from_rgb(11, 10, 9);
+const PANEL: Color32 = Color32::from_rgb(22, 20, 18);
+const DIM: Color32 = Color32::from_rgb(133, 124, 108);
 const SERIF: &str = "serif";
 
 /// The window and dock icon: docs/logo/logo-256.png, drawn by docs/logo/make_logo.py.
@@ -126,15 +128,15 @@ fn style(ctx: &egui::Context) {
     v.panel_fill = PANEL;
     v.window_fill = PANEL;
     v.extreme_bg_color = BG;
-    v.faint_bg_color = Color32::from_rgb(32, 32, 36);
-    v.selection.bg_fill = Color32::from_rgb(150, 70, 52);
-    v.selection.stroke = Stroke::new(1.0_f32, CORAL);
-    v.hyperlink_color = CORAL;
+    v.faint_bg_color = Color32::from_rgb(34, 31, 28);
+    v.selection.bg_fill = Color32::from_rgb(112, 82, 32);
+    v.selection.stroke = Stroke::new(1.0_f32, GOLD);
+    v.hyperlink_color = GOLD;
     ctx.set_visuals(v);
     ctx.style_mut(|s| {
         s.spacing.item_spacing = vec2(8.0, 6.0);
         s.spacing.slider_width = 150.0;
-        s.visuals.widgets.noninteractive.bg_stroke = Stroke::new(1.0_f32, Color32::from_rgb(34, 35, 40));
+        s.visuals.widgets.noninteractive.bg_stroke = Stroke::new(1.0_f32, Color32::from_rgb(40, 37, 33));
         use egui::TextStyle;
         s.text_styles = [
             (TextStyle::Heading, FontId::proportional(22.0)),
@@ -493,7 +495,7 @@ impl Studio {
 
     fn top_bar(&mut self, ui: &mut egui::Ui) {
         ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new("nsim").strong().size(20.0).color(CORAL));
+            ui.label(RichText::new("nsim").strong().size(20.0).color(GOLD));
             ui.label(RichText::new("studio").size(20.0).color(DIM));
             ui.separator();
             let playing = self.engine.playing;
@@ -529,7 +531,7 @@ impl Studio {
             }
             let rate = if self.engine.busy() { self.engine.steps_per_sec } else { 0.0 };
             let txt = format!("{} steps/s", kilo(rate));
-            let col = if self.engine.gpu_bound && playing { CORAL } else { DIM };
+            let col = if self.engine.gpu_bound && playing { GOLD } else { DIM };
             ui.label(RichText::new(txt).monospace().color(col)).on_hover_text(if self.engine.gpu_bound {
                 "The GPU is the limit at this speed."
             } else {
@@ -547,7 +549,7 @@ impl Studio {
                 self.engine.snapshot();
             }
             let rec = self.engine.recording();
-            let label = if rec { RichText::new("⏺ Stop").color(CORAL) } else { RichText::new("⏺ Rec") };
+            let label = if rec { RichText::new("⏺ Stop").color(GOLD) } else { RichText::new("⏺ Rec") };
             if ui.button(label).on_hover_text("MP4 of the canvas into out/studio (needs ffmpeg)").clicked() {
                 if rec {
                     self.engine.stop_recording();
@@ -670,7 +672,7 @@ impl Studio {
         let dirty = self.settings_key() != self.applied;
         ui.horizontal(|ui| {
             let b = egui::Button::new(if dirty { RichText::new("⟲ Apply and reset").strong() } else { RichText::new("⟲ Reset") }).fill(if dirty {
-                Color32::from_rgb(150, 70, 52)
+                Color32::from_rgb(112, 82, 32)
             } else {
                 ui.visuals().widgets.inactive.weak_bg_fill
             });
@@ -684,7 +686,7 @@ impl Studio {
             }
         });
         if dirty {
-            ui.label(RichText::new("Changed settings apply on reset.").color(CORAL));
+            ui.label(RichText::new("Changed settings apply on reset.").color(GOLD));
         }
 
         ui.add_space(10.0);
@@ -747,7 +749,7 @@ impl Studio {
         ui.heading("Log");
         egui::ScrollArea::vertical().stick_to_bottom(true).max_height(ui.available_height() - 4.0).show(ui, |ui| {
             for l in &self.log {
-                let c = if l.starts_with("error") || l.contains("unstable") || l.contains("failed") { CORAL } else { DIM };
+                let c = if l.starts_with("error") || l.contains("unstable") || l.contains("failed") { GOLD } else { DIM };
                 ui.label(RichText::new(l).monospace().size(13.0).color(c));
             }
         });
@@ -821,7 +823,7 @@ impl Studio {
                 .iter()
                 .map(|(t, id)| {
                     let selected = id.is_some() && self.view == View::Term(id.unwrap());
-                    let col = if selected { CORAL } else { Color32::from_gray(236) };
+                    let col = if selected { GOLD } else { Color32::from_gray(236) };
                     (painter.layout_no_wrap(t.to_string(), font.clone(), col), *id)
                 })
                 .collect();
@@ -837,10 +839,10 @@ impl Studio {
                     let hot = hover.is_some_and(|p| r.expand(4.0).contains(p));
                     if hot {
                         self.hover_term = Some(id);
-                        painter.rect_stroke(r.expand(4.0), 5.0, Stroke::new(1.0_f32, CORAL.gamma_multiply(0.8)), StrokeKind::Outside);
+                        painter.rect_stroke(r.expand(4.0), 5.0, Stroke::new(1.0_f32, GOLD.gamma_multiply(0.8)), StrokeKind::Outside);
                     }
                     if self.view == View::Term(id) {
-                        painter.line_segment([r.left_bottom() + vec2(0.0, 2.0), r.right_bottom() + vec2(0.0, 2.0)], Stroke::new(1.5_f32, CORAL));
+                        painter.line_segment([r.left_bottom() + vec2(0.0, 2.0), r.right_bottom() + vec2(0.0, 2.0)], Stroke::new(1.5_f32, GOLD));
                     }
                 }
                 x += g.size().x;
@@ -905,7 +907,7 @@ impl Studio {
             }
         }
         if self.engine.recording() {
-            painter.circle_filled(rect.right_top() + vec2(-18.0, 18.0), 6.0, CORAL);
+            painter.circle_filled(rect.right_top() + vec2(-18.0, 18.0), 6.0, GOLD);
         }
     }
 
@@ -965,14 +967,14 @@ impl Studio {
         for &(id, sym, name, about) in terms::INFO.iter() {
             let selected = self.view == View::Term(id);
             let hovered = self.hover_term == Some(id);
-            let frame_col = if selected { Color32::from_rgb(60, 36, 30) } else { Color32::TRANSPARENT };
+            let frame_col = if selected { Color32::from_rgb(52, 40, 20) } else { Color32::TRANSPARENT };
             let resp = egui::Frame::default()
                 .fill(frame_col)
                 .corner_radius(4.0)
                 .inner_margin(egui::Margin::symmetric(6, 3))
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
-                        let col = if selected || hovered { CORAL } else { Color32::from_gray(230) };
+                        let col = if selected || hovered { GOLD } else { Color32::from_gray(230) };
                         ui.add_sized([100.0, 28.0], egui::Label::new(self.serif(sym, 21.0).color(col)).selectable(false));
                         ui.vertical(|ui| {
                             ui.label(RichText::new(name).size(15.0));
@@ -987,7 +989,7 @@ impl Studio {
                             p.rect_filled(rect, 3.0, Color32::from_gray(48));
                             let mut fill = rect;
                             fill.set_width(rect.width() * frac as f32);
-                            p.rect_filled(fill, 3.0, if selected { CORAL } else { Color32::from_gray(170) });
+                            p.rect_filled(fill, 3.0, if selected { GOLD } else { Color32::from_gray(170) });
                         });
                         let unit = if id == term::DIVERGENCE { "U/L" } else { "U²/L" };
                         ui.label(RichText::new(format!("{:.3}\n{unit}", rms[id as usize])).monospace().size(12.5).color(DIM));
@@ -1007,9 +1009,9 @@ impl Studio {
                 ui.add_space(2.0);
                 ui.label(RichText::new(about).small());
                 let colour = if id == term::DIVERGENCE {
-                    "coral: expanding, teal: compressing".to_string()
+                    "gold: expanding, steel: compressing".to_string()
                 } else {
-                    format!("colour is u·({sym}): coral where it pushes along the flow, teal where it brakes it")
+                    format!("colour is u·({sym}): gold where it pushes along the flow, steel where it brakes it")
                 };
                 ui.label(RichText::new(colour).small().color(DIM));
             }
@@ -1097,7 +1099,7 @@ impl Studio {
             let le = len(p.feq[i], i);
             let lf = len(p.f[i], i);
             painter.line_segment([c, c + d * le], Stroke::new(5.0_f32, Color32::from_gray(70)));
-            let col = if p.f[i] >= p.feq[i] { CORAL } else { TEAL };
+            let col = if p.f[i] >= p.feq[i] { GOLD } else { STEEL };
             painter.arrow(c, d * lf, Stroke::new(1.8_f32, col));
         }
         painter.circle_filled(c, 3.0 + 4.0 * (p.f[0] / W[0] as f64) as f32, Color32::from_gray(200));
@@ -1115,7 +1117,7 @@ impl Studio {
             let mid = x0 + 18.0 + bw * 0.5;
             let wv = (neq[i] / m) as f32 * bw * 0.5;
             let rr = Rect::from_min_max(pos2(mid.min(mid + wv), y - 5.0), pos2(mid.max(mid + wv), y + 5.0));
-            painter.rect_filled(rr, 2.0, if neq[i] >= 0.0 { CORAL } else { TEAL });
+            painter.rect_filled(rr, 2.0, if neq[i] >= 0.0 { GOLD } else { STEEL });
             painter.line_segment([pos2(mid, y - 7.0), pos2(mid, y + 7.0)], Stroke::new(1.0_f32, Color32::from_gray(70)));
         }
         ui.label(
@@ -1145,15 +1147,15 @@ impl Studio {
             PlotTab::Forces => {
                 let (cd, cl) = (pts(&ser.cd), pts(&ser.cl));
                 plot.x_axis_label("t · U/L").show(ui, |p| {
-                    p.line(Line::new("C_d", cd).color(CORAL));
-                    p.line(Line::new("C_l", cl).color(TEAL));
+                    p.line(Line::new("C_d", cd).color(GOLD));
+                    p.line(Line::new("C_l", cl).color(STEEL));
                 });
             }
             PlotTab::Energy => {
                 let (e, z) = (pts(&ser.energy), pts(&ser.enstrophy));
                 plot.x_axis_label("t · U/L").show(ui, |p| {
                     p.line(Line::new("kinetic energy  ⟨|u|²⟩/U²", e).color(Color32::from_gray(230)));
-                    p.line(Line::new("enstrophy  ⟨ω²⟩/2 · (L/U)²", z).color(CORAL));
+                    p.line(Line::new("enstrophy  ⟨ω²⟩/2 · (L/U)²", z).color(GOLD));
                 });
             }
             PlotTab::Terms => {
@@ -1175,7 +1177,7 @@ impl Studio {
                 let sp = PlotPoints::new(ser.spectrum.clone());
                 let st = s.analysis.st;
                 plot.x_axis_label("Strouhal number f · L/U").show(ui, |p| {
-                    p.line(Line::new("|Ĉ_l|", sp).color(CORAL));
+                    p.line(Line::new("|Ĉ_l|", sp).color(GOLD));
                     if let Some(st) = st {
                         p.vline(VLine::new(format!("St = {st:.3}"), st).color(Color32::from_gray(150)));
                     }
@@ -1205,20 +1207,20 @@ fn shape_help(s: &str) -> &'static str {
 
 fn term_colour(id: u8) -> Color32 {
     match id {
-        term::DUDT => Color32::from_rgb(120, 170, 255),
-        term::ADVECTION => CORAL,
-        term::PRESSURE => TEAL,
-        term::VISCOUS => Color32::from_rgb(230, 200, 90),
-        term::FORCE => Color32::from_rgb(180, 130, 230),
+        term::DUDT => Color32::from_rgb(239, 230, 210),
+        term::ADVECTION => GOLD,
+        term::PRESSURE => STEEL,
+        term::VISCOUS => Color32::from_rgb(150, 178, 140),
+        term::FORCE => Color32::from_rgb(200, 128, 104),
         _ => Color32::from_gray(200),
     }
 }
 
 fn view_caption(v: View) -> &'static str {
     match v {
-        View::Mode(Mode::Art) => "Dye lines coloured by speed (teal slow, white free stream, coral fast) over vorticity.",
+        View::Mode(Mode::Art) => "Dye lines coloured by speed (steel slow, ivory free stream, gold fast) over vorticity.",
         View::Mode(Mode::Dye) => "Injected dye concentration, coloured by local speed.",
-        View::Mode(Mode::Vorticity) => "Vorticity ω = ∂v/∂x − ∂u/∂y: coral and teal spin opposite ways.",
+        View::Mode(Mode::Vorticity) => "Vorticity ω = ∂v/∂x − ∂u/∂y: gold and steel spin opposite ways.",
         View::Mode(Mode::Speed) => "Speed |u| relative to the free stream.",
         View::Mode(Mode::Pressure) => "Pressure p = ρ/3 relative to the mean.",
         View::Mode(Mode::Temperature) => "Temperature (thermal scenarios).",
@@ -1257,7 +1259,7 @@ impl eframe::App for Studio {
                 for (side, name) in [(Side::Guide, "📖 Guide"), (Side::Live, "📈 Live math")] {
                     let on = self.side == side;
                     let txt = RichText::new(name).size(17.0);
-                    if ui.selectable_label(on, if on { txt.strong().color(CORAL) } else { txt }).clicked() {
+                    if ui.selectable_label(on, if on { txt.strong().color(GOLD) } else { txt }).clicked() {
                         self.side = side;
                     }
                 }

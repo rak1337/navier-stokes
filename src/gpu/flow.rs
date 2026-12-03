@@ -481,7 +481,7 @@ impl Flow {
             time: l.time,
             tau: l.tau,
             cs2: l.smagorinsky * l.smagorinsky,
-            regularized: l.regularized,
+            regularized: l.collision == crate::lbm::Collision::Regularized,
             local_rho: l.inlet_local_density,
             edges,
             ramp: sim.ramp,
@@ -533,6 +533,7 @@ impl Flow {
         let e = self.edges;
         let ramp = |b: Boundary| match b {
             Boundary::Inlet { ux, uy } => Boundary::Inlet { ux: ux * k, uy: uy * k },
+            Boundary::MovingWall { ux, uy } => Boundary::MovingWall { ux: ux * k, uy: uy * k },
             o => o,
         };
         let (bl, ul) = btype(ramp(e.left));

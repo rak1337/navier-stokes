@@ -184,6 +184,7 @@ dye) and add it to `LIST`.
 | Scenario | What it shows | `--re` is measured on |
 | --- | --- | --- |
 | `racecar` | A top-down open-wheel car at Re 1500, with the wake turned into sound | car length |
+| `ground-effect` | A race car from the side on a rolling or fixed road (`--road`, `--ride`): downforce from an inverted-wing underbody | car length |
 | `cylinder` | The von Kármán vortex street, Strouhal number and drag. Other bodies via `--shape`. | diameter |
 | `airfoil` | Any NACA 4-digit section (`--naca 2412 --aoa 8`): lift, drag, stall | chord |
 | `city` | Wind through a block of buildings | building size |
@@ -200,6 +201,7 @@ Results with the default settings:
 | --- | --- |
 | `cylinder` (Re 150) | St ≈ 0.19, C_d ≈ 1.49 |
 | `racecar` (Re 1500, U 0.02, L = 205 cells, 10% blockage) | C_d = 1.00, C_l = −0.05 per car length, mean over the second half of a 9 L/U run. Peak speed 0.050 in lattice units (2.5 U, Mach 0.087). See the blockage study below. |
+| `ground-effect` (Re 3000, U 0.03, L = 300 cells, ride 0.05 L, rolling road) | Downforce C_L = 1.108, C_d = 0.438 per car length (L/D 2.53), mean over the second half of a 9 L/U run. Peak speed 0.057 in lattice units (1.90 U, Mach 0.099). See the rolling-versus-fixed study below. |
 | `airfoil` (2412, 8°, Re 6000) | C_l ≈ 0.55, C_d ≈ 0.15, mean over the second half. The lift has not settled in the default 16 chord flow-throughs, so these are indicative only. |
 | `rayleigh-benard` (Ra 10⁵, Pr 0.71, aspect 4) | Unsteady. Nu over the second half is 5.43 ± 0.33 at 128 rows and 5.48 ± 0.80 at 64 rows. Not yet checked against a reference for this configuration. |
 
@@ -225,6 +227,26 @@ away. A grid check at 39% blockage with the car at 410 cells instead of 205 move
 2.44 (−14%), so the absolute drag at the default resolution carries a resolution error of that
 order. All runs: Re 1500, U 0.02, τ 0.508, LES C_s 0.17, on an Apple M4 Mac mini.
 
+### Ground effect: rolling versus fixed road
+
+`ground-effect` puts the car on a road that rolls with the air, as on a real road or a wind
+tunnel's rolling belt, or on a road fixed to the car, as in a tunnel without one. Downforce
+C_L = −C_l per car length, mean over the second half of a 9 L/U run:
+
+| Ride height / L | Rolling C_L | Rolling C_d | Fixed C_L | Fixed C_d | Rolling gain |
+| --- | --- | --- | --- | --- | --- |
+| 0.02 | 0.966 | 0.501 | 0.635 | 0.315 | +52% |
+| 0.05 (default) | 1.108 | 0.438 | 0.993 | 0.362 | +12% |
+| 0.08 | 1.425 | 0.487 | 1.113 | 0.385 | +28% |
+| 0.12 | 1.671 | 0.510 | 1.214 | 0.375 | +38% |
+
+A fixed road under-predicts downforce at every ride height, and by a third at the lowest. Unlike
+a real car, downforce here rises as the car goes up: at Re 3000 the boundary layers on the body
+and road are thick enough to choke the gap over this whole range, so the expected peak at a low
+ride is not reached. Treat the numbers as a demonstration (see Known limits). All runs: L = 300
+cells, 1500 × 375 grid, Re 3000, U 0.03, BGK, τ 0.509, LES C_s 0.17, 7–9.5 minutes each on an
+Apple M4 Mac mini.
+
 ![Von Kármán vortex street behind the cylinder](docs/cylinder.png)
 
 ## Performance
@@ -235,15 +257,15 @@ while running and writes the whole-run figure to `run.txt`. Measured on an Apple
 
 | Solver | Case | MLUPS |
 | --- | --- | --- |
-| CPU, 32-bit, 10 threads (rayon) | race car, 0.34 to 2.7 million cells | 96 to 104 |
+| CPU, 32-bit, 10 threads (rayon) | race car, 0.34 to 2.7 million cells | 99 to 112 |
 | GPU (Metal, wgpu), studio | race car | 400 to 609 |
 
-The CPU figure includes rendering and output. At 100 MLUPS the default race car run, 1.36 million
-cells for 92 000 steps, takes about 21 minutes; the default cylinder (230 400 cells, 24 000 steps)
-takes 52 seconds at 107 MLUPS. Peak memory
-for the 1.36 million cell grid was 216 MB. The CPU solver uses about 9 of the 10 cores; more cores
-and more memory bandwidth should scale it, but no other machine has been measured yet. If you run
-on another machine, the `machine` and `cost` lines of `run.txt` make the numbers comparable.
+The CPU figure includes rendering and output. The default race car run, 1.36 million cells for
+92 000 steps, took 19m 37s at 106 MLUPS. The default cylinder (230 400 cells, 24 000 steps) took 51
+seconds at 109 MLUPS, the median of three runs that ranged from 44 to 60 seconds. Other programs
+were using part of the CPU during these runs. Peak memory for the 1.36 million cell grid was 283 MB.
+The CPU solver uses about 9 of the 10 cores; more cores and more memory bandwidth should scale it,
+but no other machine has been measured yet. If you run on another machine, the `machine` and `cost` lines of `run.txt` make the numbers comparable.
 
 ## Validation
 
@@ -368,7 +390,7 @@ flowchart LR
 | `src/geometry.rs`, `src/bodyart.rs` | Shapes (cylinder, NACA, car, buildings, image masks) and their vector drawing |
 | `src/scalar.rs`, `src/tracers.rs` | Dye and temperature transport; tracer particles |
 | `src/diagnostics.rs` | Forces, spectra, Nusselt number, energy |
-| `src/validation.rs`, `src/benchmark.rs`, `src/study.rs` | `nsim validate`, Schäfer–Turek benchmark, `nsim study` |
+| `src/validation.rs`, `src/benchmark.rs`, `src/study.rs`, `src/errmodel.rs` | `nsim validate`, Schäfer–Turek benchmark, `nsim study`, the 2D-1 drag error model |
 | `src/render.rs`, `src/art.rs`, `src/mathtex.rs` | Views, the art view and its equation typesetter |
 | `src/output.rs`, `src/audio.rs`, `src/machine.rs` | PNG, GIF, MP4, WAV writers; sonification; machine and cost reporting |
 | `src/gpu/` | wgpu solver (`flow.rs`, WGSL in `shaders.rs`) and renderer |
@@ -376,7 +398,7 @@ flowchart LR
 | `tests/` | `validation.rs` (benchmarks), `gpu.rs` (GPU against CPU), `knobs.rs` (studio settings) |
 | `docs/` | Theory, verification, reading list, images, logo |
 | `.github/workflows/ci.yml` | CI: tests on macOS and Linux, fast validation |
-| `paper/` | JOSS paper draft |
+| `paper/` | Methods paper on the damped CLI wall rule (`paper/paper.md`) and the JOSS software paper draft (`paper/joss/`) |
 
 ## Contributing
 
@@ -432,6 +454,13 @@ That is the 32-bit round-off floor. Build with `--no-default-features --features
 - **Demonstration forces.** The `city` and `custom` forces have not been checked against any
   reference. The race car drag is converged in blockage but carries a resolution error of about
   15% at the default grid, and a 2D slice of a car is not a 3D car.
+- **Ground-effect forces are a demonstration.** The `ground-effect` car is a 2D cut through a
+  sidepod at an effective Re of a few thousand, set mostly by the LES, so its boundary layers are
+  far thicker than on a real car. Its forces have not been checked against a reference. The
+  wheels are drawn but not solid.
+- **Regularized collision next to a moving wall.** At τ close to ½ the default regularized
+  collision is unstable beside an edge wall moving at U and leaves reverse flow over it. BGK and
+  TRT are not affected, and `ground-effect` uses BGK. The cause is not yet found.
 - **Curved walls on the CPU only.** The GPU solver, and so the studio, uses staircase walls and
   uniform inlets. The benchmark numbers come from the CPU solver.
 - **Low Mach, incompressible.** No shocks and no compressible aerodynamics.
@@ -456,10 +485,10 @@ A paper is in preparation in `paper/`. Until it is published, cite the repositor
 ```bibtex
 @software{navier_stokes,
   title   = {navier-stokes: a verified two-dimensional lattice Boltzmann solver},
-  author  = {TODO: author name},
+  author  = {Rakshak},
   year    = {2026},
   url     = {https://github.com/rak1337/navier-stokes},
-  version = {0.2.0}
+  version = {0.3.0}
 }
 ```
 

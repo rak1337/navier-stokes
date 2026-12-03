@@ -38,11 +38,18 @@ fn compare(name: &str, nx: usize, ny: usize, steps: usize, frame: usize) {
     assert_eq!(samples.len(), steps);
     let hist = &sim.history[sim.history.len() - steps..];
     let scale = hist.iter().map(|s| s.fx.abs().max(s.fy.abs())).fold(1e-9, f64::max);
+    // The GPU rounds each cell's force to a multiple of 1/FORCE_SCALE before its atomic sum, so
+    // the total can be off by up to half a quantum per cell that touches a wall.
+    let quantum = 0.5 / navier_stokes::gpu::shaders::FORCE_SCALE * wall_cells(&sim.lbm) as f64;
+    let mut worst = 0.0f64;
     for (a, b) in samples.iter().zip(hist) {
         assert_eq!(a.step, b.step);
         let e = (a.fx - b.fx).abs().max((a.fy - b.fy).abs());
-        assert!(e < 1e-3 * scale + 1e-6, "{name}: force at step {} differs: {:?} vs {:?}", a.step, (a.fx, a.fy), (b.fx, b.fy));
+        worst = worst.max(e);
+        assert!(e < 1e-3 * scale + quantum.max(1e-6), "{name}: force at step {} differs: {:?} vs {:?}", a.step, (a.fx, a.fy), (b.fx, b.fy));
     }
+
+    println!("{name}: max force error {worst:.2e}, allowed {:.2e} + {:.2e}", 1e-3 * scale, quantum.max(1e-6));
 
     if let Some(th) = &sim.thermal {
         let ink = gpu.ink();
@@ -50,6 +57,23 @@ fn compare(name: &str, nx: usize, ny: usize, steps: usize, frame: usize) {
         println!("{name}: max temperature error {e:.2e}");
         assert!(e < 1e-4, "{name}: temperature differs by {e:.2e}");
     }
+}
+
+/// Cells, solid or fluid, with a neighbour of the other kind: the cells the force sum can touch.
+fn wall_cells(l: &navier_stokes::lbm::Lbm) -> usize {
+    let (nx, ny, solid) = (l.nx, l.ny, l.solid());
+    let mut n = 0;
+    for y in 0..ny {
+        for x in 0..nx {
+            let me = solid[y * nx + x];
+            let near = (-1i64..=1).flat_map(|dy| (-1i64..=1).map(move |dx| (dx, dy))).any(|(dx, dy)| {
+                let (xx, yy) = (x as i64 + dx, y as i64 + dy);
+                xx >= 0 && yy >= 0 && (xx as usize) < nx && (yy as usize) < ny && solid[yy as usize * nx + xx as usize] != me
+            });
+            n += near as usize;
+        }
+    }
+    n
 }
 
 #[test]
@@ -82,6 +106,11 @@ fn gpu_rayleigh_benard() {
 #[test]
 fn gpu_racecar_les() {
     compare("racecar", 192, 96, 200, 40);
+}
+
+#[test]
+fn gpu_ground_effect_rolling_road() {
+    compare("ground-effect", 300, 75, 200, 40);
 }
 
 /// Render a few scenarios on the GPU into `out/gpu_<name>.png` to look at the picture.

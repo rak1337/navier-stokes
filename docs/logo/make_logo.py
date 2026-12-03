@@ -1,7 +1,7 @@
 import math, sys
 # Usage: python3 docs/logo/make_logo.py docs/logo/logo.svg
 out = sys.argv[1]
-TEAL, CORAL, LINE, BG = "#35d0b5", "#f2714f", "#bfeee5", "#0b1316"
+TEAL, CORAL, LINE, BG = "#7d8799", "#d9a441", "#efe6d2", "#0b0a09"  # Obsidian & Gold: steel, gold, ivory, obsidian
 cx, cy, R = 64.0, 128.0, 19.0
 # point vortices of the street: (x, y, circulation, colour, glow radius)
 street = [(108, 116, -260, CORAL, 15), (142, 141, 300, TEAL, 18), (178, 113, -340, CORAL, 21), (216, 144, 380, TEAL, 24)]

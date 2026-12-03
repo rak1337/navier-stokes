@@ -16,7 +16,7 @@ use tiny_skia::{
 
 /// Direction the light comes from, in screen coordinates (y down).
 const LIGHT: (f32, f32) = (-0.55, -0.83);
-const CORAL: u32 = 0xe2604a;
+const GOLD: u32 = 0xd9a441;
 
 fn rgba(c: u32, a: f32) -> Color {
     Color::from_rgba8((c >> 16) as u8, (c >> 8) as u8, c as u8, (a.clamp(0.0, 1.0) * 255.0).round() as u8)
@@ -247,9 +247,9 @@ fn draw(c: &mut Ctx, part: &Part, line: f32) {
         }
         Role::Helmet => helmet(c, &part.shape, line),
         Role::Accent => {
-            c.fill(c.along_light(&[(0.0, 0xff8a70, 1.0), (0.5, CORAL, 1.0), (1.0, 0xa63a28, 1.0)]));
+            c.fill(c.along_light(&[(0.0, 0xf6d48a, 1.0), (0.5, GOLD, 1.0), (1.0, 0x8a5f1c, 1.0)]));
             c.highlight(0.35, 0.35, 0.3, 0.4, 0.25);
-            c.outline(0x5a1d13, 0.6, 0.5 * line);
+            c.outline(0x4a3210, 0.6, 0.5 * line);
         }
         Role::Detail => c.fill(Shader::SolidColor(rgba(0x23262c, 0.85))),
     }
@@ -336,20 +336,20 @@ fn tyre(c: &mut Ctx, line: f32) {
         if let Some(p) = pb.finish() {
             let st = Stroke { width: (0.035 * w).max(0.6), line_cap: LineCap::Round, ..Default::default() };
             let mask = &c.mask;
-            c.pm.stroke_path(&p, &solid(CORAL, 0.75), &st, Transform::identity(), Some(mask));
+            c.pm.stroke_path(&p, &solid(GOLD, 0.75), &st, Transform::identity(), Some(mask));
         }
     }
     c.bevel((0.06 * w).clamp(0.8, 4.0), 0.22, 0.4);
     c.outline(0x000000, 1.0, line);
 }
 
-/// The driver's helmet from above: coral shell, dark visor facing forward (up the screen).
+/// The driver's helmet from above: gold shell, dark visor facing forward (up the screen).
 fn helmet(c: &mut Ctx, shape: &Shape, line: f32) {
     let r = c.r;
     let (cx, cy) = c.centre();
     let rad = 0.5 * r.width();
     let ts = Transform::from_row(rad * 1.3, 0.0, 0.0, rad * 1.3, cx + LIGHT.0 * 0.45 * rad, cy + LIGHT.1 * 0.45 * rad);
-    if let Some(sh) = RadialGradient::new(Point::zero(), Point::zero(), 1.0, stops(&[(0.0, 0xffb19f, 1.0), (0.45, CORAL, 1.0), (1.0, 0x7e2a1d, 1.0)]), SpreadMode::Pad, ts) {
+    if let Some(sh) = RadialGradient::new(Point::zero(), Point::zero(), 1.0, stops(&[(0.0, 0xfbe2a6, 1.0), (0.45, GOLD, 1.0), (1.0, 0x6e4a14, 1.0)]), SpreadMode::Pad, ts) {
         c.fill(sh);
     }
     if let Shape::Circle { cx: gx, cy: gy, r: gr } = *shape {

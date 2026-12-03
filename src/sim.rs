@@ -206,6 +206,7 @@ impl Sim {
         let k = t * t * (3.0 - 2.0 * t);
         let scale = |b: Boundary| match b {
             Boundary::Inlet { ux, uy } => Boundary::Inlet { ux: ux * k, uy: uy * k },
+            Boundary::MovingWall { ux, uy } => Boundary::MovingWall { ux: ux * k, uy: uy * k },
             other => other,
         };
         let e = self.inlets;

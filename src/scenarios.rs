@@ -2,8 +2,8 @@
 //! configured [`Sim`]. `--re` always means the Reynolds number on that scenario's reference
 //! length, which `nsim list` names.
 
-use crate::geometry::{city_blocks, mask_from_image, race_car, Lcg, Part, Role, Shape};
-use crate::lbm::{Boundary, Edges, Lbm};
+use crate::geometry::{city_blocks, mask_from_image, race_car, race_car_side, Lcg, Part, Role, Shape};
+use crate::lbm::{Boundary, Collision, Edges, Lbm};
 use crate::render::Mode;
 use crate::scalar::Scalar;
 use crate::sim::{Sim, Thermal};
@@ -39,6 +39,10 @@ pub struct Params {
     pub amp: Option<f64>,
     /// Domain width over height (`rayleigh-benard`, `cylinder`).
     pub aspect: Option<f64>,
+    /// Road under `ground-effect`: 1 rolls with the air (a moving belt), 0 is fixed to the car.
+    pub road: Option<f64>,
+    /// Ride height of `ground-effect`: gap from the body's lowest point to the road, over the car length.
+    pub ride: Option<f64>,
 }
 
 /// Shapes the `cylinder` scenario can place in the stream.
@@ -77,6 +81,10 @@ pub fn knobs(name: &str) -> &'static [Knob] {
         knob("size", "chord/H", 0.42, 0.15, 0.7, false, "Chord over the domain height. A longer chord resolves the boundary layer with more cells but the walls get closer."),
     ];
     const CAR: &[Knob] = &[knob("size", "length/width", 0.2, 0.08, 0.85, false, "Car length over the channel width. The car is about half as wide as it is long, so the blockage is 0.49 times this. Larger values squeeze the flow between the car and the side walls and raise the drag.")];
+    const GROUND: &[Knob] = &[
+        Knob { key: "road", label: "rolling road", default: 1.0, min: 0.0, max: 1.0, log: false, integer: true, help: "1: the road moves under the car at the air's speed, as it does on a real road or a wind tunnel's rolling belt. 0: the road is fixed to the car, like a tunnel without a belt; a boundary layer grows along it and chokes the gap under the body." },
+        knob("ride", "ride height/L", 0.05, 0.01, 0.15, false, "Gap between the lowest point of the body and the road over the car length. On a real car a lower ride speeds the air up under the body and gains downforce, until friction chokes the gap. At this Re the boundary layers are thick, so the whole range here is on the choked side: raising the car gains downforce."),
+    ];
     const CITY: &[Knob] = &[
         knob("size", "building/H", 0.1, 0.04, 0.2, false, "Building size over the domain height. Re is measured on this length."),
         knob("density", "density", 0.88, 0.2, 1.0, false, "Share of plots that hold a building. Dense blocks channel the wind into fast streets; sparse ones let it through."),
@@ -95,6 +103,7 @@ pub fn knobs(name: &str) -> &'static [Knob] {
         "cylinder" => CYL,
         "airfoil" => AIR,
         "racecar" => CAR,
+        "ground-effect" => GROUND,
         "city" => CITY,
         "kelvin-helmholtz" => KH,
         "rayleigh-benard" => RB,
@@ -114,6 +123,8 @@ impl Params {
             "amp" => self.amp = Some(v),
             "ra" => self.ra = Some(v),
             "pr" => self.pr = Some(v),
+            "road" => self.road = Some(v.round().clamp(0.0, 1.0)),
+            "ride" => self.ride = Some(v),
             _ => {}
         }
     }
@@ -128,6 +139,7 @@ pub struct Info {
 
 pub const LIST: &[Info] = &[
     Info { name: "racecar", kind: "engineering", about: "Air around a top-down open-wheel race car, dye + wake sound (LES)", reference: "car length" },
+    Info { name: "ground-effect", kind: "engineering", about: "Side section of a race car on a rolling or fixed road (--road, --ride): downforce from an inverted-wing underbody", reference: "car length" },
     Info { name: "cylinder", kind: "classic", about: "Von Karman vortex street behind a circular cylinder", reference: "diameter" },
     Info { name: "airfoil", kind: "engineering", about: "NACA 4-digit wing section at an angle of attack: lift, drag, stall", reference: "chord" },
     Info { name: "city", kind: "engineering", about: "Wind through a block of buildings (plan view), pedestrian-level gusts", reference: "building size" },
@@ -142,6 +154,7 @@ pub const LIST: &[Info] = &[
 pub fn build(name: &str, p: &Params) -> Result<Sim, String> {
     Ok(match name {
         "racecar" | "car" => racecar(p),
+        "ground-effect" | "side" => ground_effect(p),
         "cylinder" => cylinder(p)?,
         "airfoil" | "wing" => airfoil(p)?,
         "city" => city(p),
@@ -242,6 +255,54 @@ pub fn racecar(p: &Params) -> Sim {
     s.default_every = (s.default_steps / 480).max(1);
     s.notes.push("geometry   2D slice of an open-wheel car seen from above; wind blows down the screen".into());
     s.notes.push(format!("geometry   L = {len:.0} cells, blockage (car width / channel) = {:.3}", 0.493 * size));
+    s
+}
+
+/// A race car seen from the side, on a road that either moves with the air (the real case,
+/// and a wind tunnel's rolling belt) or is fixed to the car (a tunnel without one).
+pub fn ground_effect(p: &Params) -> Sim {
+    // L = 300 cells at detail 1. The nose is 1.5 L behind the inlet and the outlet 2.5 L
+    // behind the rear wing; the free-slip lid is 1.25 L above the road, about seven times
+    // the height of the car.
+    let len = p.nx.map_or(sz(p, 300) as f64, |x| x as f64 / 5.0);
+    let nx = p.nx.unwrap_or((5.0 * len).round() as usize);
+    let ny = p.ny.unwrap_or((1.25 * len).round() as usize);
+    let rolling = p.road.unwrap_or(1.0) >= 0.5;
+    let ride = p.ride.unwrap_or(0.05).clamp(0.005, 0.2);
+    // Under the body's throat the air runs at about 2 U, so U is kept at 0.03.
+    let u = p.u.unwrap_or(0.03);
+    let re = p.re.unwrap_or(3000.0);
+    let mut e = Edges::channel_x(r(u));
+    e.top = Boundary::FreeSlip;
+    e.bottom = if rolling { Boundary::MovingWall { ux: r(u), uy: 0.0 } } else { Boundary::Wall };
+    let mut l = Lbm::new(nx, ny, r(u * len / re), e);
+    l.smagorinsky = r(p.les.unwrap_or(0.17));
+    // BGK, not the default regularized collision: next to a wall moving at U, the regularized
+    // collision is unstable at this τ (≈ 0.505) and leaves a band of reverse flow over the
+    // road. Both roads use BGK so that they differ only in the road.
+    l.collision = Collision::Bgk;
+    init_uniform(&mut l, u, [1.0, 0.0]);
+    let x0 = 1.5 * len;
+    let ground = ny as f64;
+    let mut s = Sim::new("ground-effect", l, r(u), r(len));
+    s.set_parts(race_car_side(x0, ground, len, ride));
+    s.default_mode = Mode::Art;
+    s.dye = Some(streaks_left(nx, ny, (ny / 40).max(2)));
+    let tail = x0 + len;
+    s.probe = Some(((tail + 0.3 * len) as usize, (ground - 0.12 * len) as usize));
+    s.wake = Some(clamp_rect([tail, ground - 0.4 * len, tail + 0.6 * len, ground], nx, ny));
+    let through = len / u;
+    s.default_warmup = ((3.0 * through / 1000.0).round() as u64 * 1000).max(1000);
+    s.default_steps = ((6.0 * through / 1000.0).round() as u64 * 1000).max(1000);
+    s.default_every = (s.default_steps / 480).max(1);
+    s.report = Some(|s| match s.mean_coefficients() {
+        Some((cd, cl)) => vec![format!("downforce  C_L = {:.3} per car length (−C_l), L/D = {:.2}", -cl, -cl / cd)],
+        None => vec![],
+    });
+    let road = if rolling { "rolling (moves at U with the air)" } else { "fixed to the car (no-slip, at rest)" };
+    s.notes.push(format!("geometry   2D sidepod section of a ground-effect car (inverted NACA 4412 body, two-element rear wing), L = {len:.0} cells, ride height {ride:.3} L = {:.1} cells", ride * len));
+    s.notes.push(format!("road       {road}"));
+    s.notes.push("wheels     outboard of the section: drawn, not solid".into());
     s
 }
 

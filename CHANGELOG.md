@@ -2,6 +2,90 @@
 
 All notable changes to this project. Versions follow [Semantic Versioning](https://semver.org).
 
+## 0.3.0 (2026-12-03)
+
+### Added
+
+- **`ground-effect` scenario.** A race car seen from the side, on a road that either rolls with
+  the air (`--road rolling`, the real case and a wind tunnel's rolling belt) or is fixed to the
+  car (`--road fixed`). The body is a sidepod section: an inverted NACA 4412 raked 9° nose-down,
+  with a two-element rear wing. `--ride` sets the gap from the body's lowest point to the road.
+  The wheels are drawn but are not solid, since they sit outboard of this cut. The studio has it
+  with `road` and `ride` knobs. See the README for the rolling-versus-fixed sweep.
+- Edge moving walls (`Boundary::MovingWall`) now ramp up with the inlets, on the CPU and the
+  GPU, so a scenario with a moving road starts from rest.
+- **A priori drag error model.** `nsim study error-model` fits the 2D-1 drag error with TRT or
+  BGK and damped CLI walls to E = e₀ + (a + bΛ + cΛ²)h² + (m + nΛ)Ū². The fit uses 22 runs and
+  has an RMS residual of 2.2e-4. It predicts 10 held-out runs, BGK included as
+  Λ = (τ − ½)², to within 5.2e-4. `--target` picks the cheapest (D, Ū, Λ) for a drag accuracy.
+  For 1e-3 it picks D = 20, Ū = 0.0532, Λ = 1, which measured −2.7e-6 in 25 s; the
+  conventional D = 40 run took 650 s. At Λ = 3/16 the drag error is mostly Mach (8.8·Ū²), not
+  grid. That corrects the τ reading of §4.3 (`docs/verification.md` §4.5).
+- **Curved-wall verification.** `nsim study mms` runs a manufactured solution: a body-forced
+  flow in an annulus whose walls cut the lattice at irregular distances. It checks the wall rule
+  on its own and measures how the error changes with τ. Staircase walls converge at first order;
+  Bouzidi and CLI walls converge at second order. `nsim study stability` measures the
+  least-damped mode of a small closed box at rest, for any q per side. See
+  `docs/verification.md` §8.
+- **TRT collision** (`--collision trt`, Λ = 3/16) and two new curved-wall rules. `--walls cli`
+  is Ginzburg's central linear interpolation, whose steady solution does not depend on τ at fixed
+  Λ. `--walls cli-damped` takes a fraction β = min(¼, 2q, 1 − q) of the halfway term from the
+  previous step, where q is the link's wall distance, and for q > ½ also at most
+  8(τ − ½)/(2q − 1). It has the
+  same steady solution as CLI, but it damps the staggered-momentum mode (the staggered invariant
+  of Ginzburg et al. 2008, §5.4) that plain CLI amplifies once the fluid moves (+5.7e-6 per step
+  at Re 5, growing as u²). Where the paper's full delay diverges (τ ≤ 0.6) or settles on a wrong
+  state (τ = 2), the quarter lag converges to CLI's solution. A fixed β = ¼ is unstable at rest
+  on wall links with q ≤ 0.005–0.04 at τ ≥ 1.7; capping β at 2q removes that in every rest case
+  tried up to τ = 32, without changing the steady solution or the throughput. The 1 − q cap keeps
+  β inside the all-frequency free-streaming bound 4·min(q, 1 − q)/(1 + 2q); the viscous cap,
+  which binds only for τ < 0.5156, keeps narrow-gap sound modes damped as τ → ½. With both,
+  336 channel cases at rest (widths 2–24, τ = 0.5001–0.52, q = 0.55–0.999) are damped, where
+  min(¼, 2q) grew at q ≥ 0.9, τ = 0.505 (`docs/verification.md` §8.7). `NSIM_CLI_LAG`,
+  `NSIM_CLI_LAG_SLOPE`, `NSIM_CLI_LAG_TOP` and `NSIM_CLI_LAG_VISC` override β, the slope and
+  the two caps for studies. On the 2D-2 cylinder it matches plain CLI to 0.1% and, at
+  τ = 0.5045, cuts the period-2 lift ripple from 4.3e-2 to 5.3e-3 (`NSIM_2D2_RIPPLE=1` prints it).
+- **Ginzburg's MGULI and MGDLI walls, for comparison** (`--walls mguli|mgdli|mgli`; `mgli` splits
+  at q = ½). They share CLI's steady state; each is unstable at rest on the other side of
+  q = ½, and the split leaves q = ½ neutral (`docs/verification.md` §8.6). `NSIM_CLI_NB_LAG`
+  applies the LI+ neighbour-term lag to CLI.
+- **Moving walls.** `Lbm::set_wall_velocity` sets a wall velocity on every cut link, with each
+  rule's own coefficient. `NSIM_MMS_COUETTE=1` runs circular Couette flow in the annulus, and
+  `NSIM_2D2_ROTATE=α` turns the 2D-2 cylinder at αŪ. `NSIM_2D2_BODY=naca:0012:20` replaces the
+  cylinder by a NACA four-digit aerofoil at an angle of attack (`docs/verification.md` §8.8).
+  The test `rotating_wall_couette_flow` checks damped CLI, Bouzidi and MGLI on the Couette flow.
+- `nsim study stability` reports the mean growth rate over the second half of the probe, not the
+  last window, and rescales the lagged wall history with the populations. The last-window rate
+  had reported a slow transient as a growing plain-CLI mode at rest.
+
+### Changed
+
+- **Faster CPU kernel.** Cells away from the grid edges skip the edge tests when they read their
+  neighbours. The `cylinder` scenario goes from 99 to 116 MLUPS and the race car from 95 to 110
+  (Apple M4, 10 threads, old and new run alternately), with identical `history.csv` files.
+  `examples/kernel_bench.rs` times the solver without rendering or output.
+- The JOSS software paper moved to `paper/joss/`; `paper/paper.md` is now the methods paper on
+  damped CLI.
+- **2D-2 peak lift is no longer an open item.** `docs/verification.md` now quotes the converged
+  finite-element series on the benchmark's FEATFLOW page (C_l,max = 0.9859–0.9860 on levels 5–6).
+  The D = 80 TRT runs (0.9853–0.9855) agree with it to 0.05%; the 1.5% shortfall was against the
+  1996 band of 0.99–1.01, not against a converged value.
+- **New colour scheme: Obsidian & Gold.** The art view, the field views (vorticity, speed,
+  temperature), the GPU studio renderer and particles, the studio UI, the race car livery and the
+  logo now share one palette. It has an obsidian ground (`#0b0a09`), slow flow in pewter steel
+  (`#7d8799`), the free stream in ivory (`#efe6d2`) and fast flow in gold (`#d9a441`), with slate
+  and bronze for the two senses of vorticity. Captions and the guide now say gold and steel
+  instead of coral and teal.
+
+### Known issues
+
+- The regularized collision is unstable next to an edge wall moving at U when τ is close to ½.
+  In a periodic channel at ν = 0.0015–0.003 (τ ≈ 0.505) with 1% noise, the error grows to about
+  2 U within 500 steps, and with an inlet it leaves a band of reverse flow over the wall. BGK and
+  TRT stay at the noise level, and the regularized collision is stable from ν = 0.006. Using the
+  local density in the moving-wall term does not help. `ground-effect` uses BGK for this reason;
+  the cause is not yet found.
+
 ## 0.2.0 (2026-11-15)
 
 ### Changed

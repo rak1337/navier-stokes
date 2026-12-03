@@ -2,3 +2,6 @@
 /out
 .agent-skills/
 .claude/skills/
+
+# Downloaded reference PDFs (copyrighted; not redistributed)
+paper/refs/

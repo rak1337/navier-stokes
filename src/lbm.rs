@@ -10,7 +10,9 @@
 //! 4. relaxes towards equilibrium with Guo forcing. By default the collision is
 //!    *regularized* BGK (Latt & Chopard 2006): the non-equilibrium part is rebuilt from its
 //!    stress tensor before relaxing, which removes the ghost modes that make plain BGK
-//!    break into checkerboard noise as τ → ½. Set `regularized = false` for plain BGK.
+//!    break into checkerboard noise as τ → ½. [`Collision::Bgk`] gives plain BGK, and
+//!    [`Collision::Trt`] the two-relaxation-time collision of Ginzburg, which relaxes the even
+//!    and odd parts of f at separate rates tied by the "magic" parameter Λ.
 //!
 //! Rows are processed in parallel with rayon. Populations are stored array-of-structs
 //! (`f[cell * 9 + i]`), double-buffered.
@@ -19,6 +21,49 @@ use crate::lattice::*;
 use crate::Real;
 use rayon::prelude::*;
 const SQRT_2: Real = std::f64::consts::SQRT_2 as Real;
+
+/// Collision operator.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Collision {
+    /// Single-relaxation-time BGK.
+    Bgk,
+    /// Regularized BGK (Latt & Chopard 2006), the default.
+    Regularized,
+    /// Two-relaxation-time collision (Ginzburg 2005). The even part of f relaxes with τ (which
+    /// sets the viscosity) and the odd part with τ⁻ = ½ + Λ/(τ − ½). For steady flows the
+    /// solution at fixed Λ depends on τ only through the physical parameters, so the effective
+    /// position of bounce-back walls no longer moves with the viscosity. Λ = 3/16 puts halfway
+    /// bounce-back exactly halfway for Poiseuille flow.
+    Trt { magic: Real },
+}
+
+impl Collision {
+    /// TRT with Λ = 3/16.
+    pub const TRT: Collision = Collision::Trt { magic: 3.0 / 16.0 };
+
+    /// Parse `bgk`, `rbgk` (or `regularized`), `trt` (Λ = 3/16) or `trt:<Λ>`.
+    pub fn parse(s: &str) -> Result<Self, String> {
+        match s {
+            "bgk" => Ok(Collision::Bgk),
+            "rbgk" | "regularized" => Ok(Collision::Regularized),
+            "trt" => Ok(Collision::TRT),
+            _ => match s.strip_prefix("trt:").map(str::parse::<f64>) {
+                Some(Ok(m)) if m > 0.0 => Ok(Collision::Trt { magic: m as Real }),
+                _ => Err(format!(
+                    "unknown collision {s}: use bgk, rbgk, trt or trt:<magic>"
+                )),
+            },
+        }
+    }
+
+    pub fn name(&self) -> String {
+        match self {
+            Collision::Bgk => "bgk".into(),
+            Collision::Regularized => "rbgk".into(),
+            Collision::Trt { magic } => format!("trt:{magic}"),
+        }
+    }
+}
 
 /// What happens at one edge of the domain.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -110,6 +155,7 @@ impl Edges {
     }
 }
 
+#[derive(Clone)]
 pub struct Lbm {
     pub nx: usize,
     pub ny: usize,
@@ -124,8 +170,8 @@ pub struct Lbm {
     pub tau: Real,
     /// Smagorinsky constant C_s (0 disables LES). Typical 0.1–0.18.
     pub smagorinsky: Real,
-    /// Regularized BGK collision (default) instead of plain BGK.
-    pub regularized: bool,
+    /// Collision operator (regularized BGK by default).
+    pub collision: Collision,
     /// Optional per-cell addition to τ: absorbing sponge layers near inlets and outlets.
     pub sponge: Option<Vec<Real>>,
     /// Uniform body force per unit volume.
@@ -161,12 +207,105 @@ pub struct WallLinks {
     /// Fluid cell index → slot in `q`.
     slot: std::collections::HashMap<u32, u32>,
     q: Vec<[Real; Q]>,
+    scheme: WallScheme,
+    /// Weight β of the previous step's halfway term in [`WallScheme::CliDamped`] (0 elsewhere).
+    lag: Real,
+    /// If positive, the lag on a link with wall distance q is min(`lag`, `lag_slope`·q,
+    /// `lag_top`·(1 − q)), or min(`lag`, `lag_slope`·q) when `lag_top` is 0. If 0, the lag is
+    /// `lag` on every link.
+    lag_slope: Real,
+    /// Slope of the cap near q = 1; see `lag_slope`.
+    lag_top: Real,
+    /// If positive, on links with q > ½ the lag is also capped at `lag_visc`·(τ − ½)/(2q − 1),
+    /// which keeps the gap modes of a nearly inviscid fluid damped (§8.7). 0 drops that cap.
+    lag_visc: Real,
+    /// f*_ī(x_f) of the previous step on every link, used when `lag` is non-zero.
+    prev: Vec<[Real; Q]>,
+    /// Weight 1 − I of the pre-collision value in the neighbour term of CLI, after the LI+ flag
+    /// I(t) of Ginzburg et al. (2023, Eq. 21). 0 (the default) is plain CLI.
+    nb_lag: Real,
+    /// Pre-collision populations of every wall cell at the time of the populations in `f`,
+    /// used by [`WallScheme::Mguli`], [`WallScheme::Mgdli`] and a non-zero `nb_lag`.
+    pre: Vec<[Real; Q]>,
+    /// Moving walls: 6w_i(c_i·u_w) on every cut link, with u_w the wall velocity where the
+    /// link crosses the wall. Empty for walls at rest. See [`Lbm::set_wall_velocity`].
+    uw: Vec<[Real; Q]>,
+}
+
+/// How an interpolated bounce-back link uses its wall distance q.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum WallScheme {
+    /// Bouzidi–Firdaouss–Lallemand (2001): two linear formulas, split at q = ½.
+    #[default]
+    Bouzidi,
+    /// Ginzburg–d'Humières (2003) central linear interpolation, one formula for all q:
+    /// f_i = f*_ī(x_f) + κ·(f*_ī(x_f + c_i) − f*_i(x_f)) with κ = (1 − 2q)/(1 + 2q).
+    /// Its coefficients act on the antisymmetric part only, so with TRT at fixed Λ the
+    /// steady solution does not depend on τ.
+    Cli,
+    /// CLI with the halfway term spread over two steps:
+    /// f_i(t+1) = (1 − β)·f*_ī(x_f, t) + β·f*_ī(x_f, t−1) + κ·(f*_ī(x_f + c_i, t) − f*_i(x_f, t)),
+    /// β = min(¼, 2q, 1 − q) on a link with wall distance q, and for q > ½ also at most
+    /// 8(τ − ½)/(2q − 1), which binds only below τ ≈ 0.516. A steady state is exactly plain CLI's
+    /// whatever β is, so it keeps CLI's τ-independence. The lag damps the staggered-momentum
+    /// mode (j_x ∝ (−1)^(x+t)), which plain CLI leaves neutral at rest and amplifies at a rate
+    /// ∝ u² once the fluid moves. A fixed β = ¼ is unstable at τ ≥ 1.7 on links with small q
+    /// (≤ 0.04 at τ = 4); capping it at 2q removes that up to τ = 32 at least. Near q = 1 the
+    /// lag amplifies low-frequency sound when β > 4(1 − q)/(1 + 2q), which shows as a growing
+    /// gap mode at τ ≈ 0.505; the 1 − q cap stays inside that bound. As τ → ½ the stable lag on
+    /// q > ½ links shrinks ∝ (τ − ½), which the viscous cap follows. See
+    /// `docs/verification.md` §8.3 and §8.7.
+    CliDamped,
+    /// Ginzburg's MGULI (Ginzburg et al. 2008, 2023, Eq. 48): Bouzidi's q < ½ formula used for
+    /// every q plus a local correction, f_i = 2q·f*_ī(x_f) + (1 − 2q)·f*_ī(x_f + c_i)
+    /// + (1 − 2q)·n̂⁻, where n̂⁻ = ½[(f*_ī − f*_i) − (f_ī − f_i)](x_f) is the collision's change
+    /// of the link's antisymmetric part. The correction makes its steady state CLI's. Its
+    /// halfway weight is not 1, so it supports no staggered invariant. For comparison studies.
+    Mguli,
+    /// Ginzburg's MGDLI: Bouzidi's q ≥ ½ formula for every q plus the same kind of correction,
+    /// f_i = f*_ī(x_f)/(2q) + (1 − 1/(2q))·f*_i(x_f) + (1 − 1/(2q))·n̂⁻. Single-node.
+    Mgdli,
+    /// MGULI for q < ½ and MGDLI for q ≥ ½, the range where each is stable at rest.
+    Mgli,
+}
+
+impl WallScheme {
+    fn is_cli(self) -> bool {
+        matches!(self, WallScheme::Cli | WallScheme::CliDamped)
+    }
+
+    fn is_mg(self) -> bool {
+        matches!(self, WallScheme::Mguli | WallScheme::Mgdli | WallScheme::Mgli)
+    }
+}
+
+impl WallLinks {
+    /// The lag β on a link with wall distance q; see `lag_slope`.
+    #[inline(always)]
+    fn lag_at(&self, q: Real, tau: Real) -> Real {
+        if self.lag_slope <= 0.0 {
+            return self.lag;
+        }
+        let mut b = self.lag.min(self.lag_slope * q);
+        if self.lag_top > 0.0 {
+            b = b.min(self.lag_top * (1.0 - q));
+        }
+        if self.lag_visc > 0.0 && q > 0.5 {
+            b = b.min(self.lag_visc * (tau - 0.5) / (2.0 * q - 1.0));
+        }
+        b
+    }
+
+    /// Whether the rule reads the previous step's pre-collision populations.
+    fn needs_pre(&self) -> bool {
+        self.scheme.is_mg() || (self.scheme.is_cli() && self.nb_lag != 0.0)
+    }
 }
 
 impl WallLinks {
     #[inline]
-    fn get(&self, idx: usize, i: usize) -> Option<Real> {
-        self.slot.get(&(idx as u32)).map(|&k| self.q[k as usize][i])
+    fn get(&self, idx: usize, i: usize) -> Option<(usize, Real)> {
+        self.slot.get(&(idx as u32)).map(|&k| (k as usize, self.q[k as usize][i]))
     }
 
     /// Number of fluid cells that touch the wall.
@@ -196,6 +335,8 @@ struct Ctx<'a> {
     edges: Edges,
     px: bool,
     py: bool,
+    /// Relaxation time, for the viscous cap of the CLI lag.
+    tau: Real,
 }
 
 impl Ctx<'_> {
@@ -278,6 +419,21 @@ impl Ctx<'_> {
         (v, false)
     }
 
+    /// [`Ctx::fetch`] for a cell with no edge within one cell: the upstream neighbour is always
+    /// on the grid, so only the obstacle test remains.
+    #[inline(always)]
+    fn fetch_interior<const SPECIAL: bool>(&self, i: usize, x: i32, y: i32, idx: usize) -> (Real, bool) {
+        let s = (idx as isize - CX[i] as isize - CY[i] as isize * self.nx as isize) as usize;
+        if self.solid[s] {
+            let own_bounce = self.f[idx * Q + OPP[i]];
+            if SPECIAL {
+                return (self.bounce(i, x, y, idx, own_bounce), true);
+            }
+            return (own_bounce, true);
+        }
+        (self.f[s * Q + i], false)
+    }
+
     #[cold]
     #[inline(never)]
     #[allow(clippy::too_many_arguments)]
@@ -312,16 +468,42 @@ impl Ctx<'_> {
     #[cold]
     #[inline(never)]
     fn bounce_curved(&self, i: usize, x: i32, y: i32, idx: usize, own_bounce: Real) -> Real {
-        let Some(q) = self.walls.and_then(|w| w.get(idx, i)) else {
+        let Some((slot, q)) = self.walls.and_then(|w| w.get(idx, i)) else {
             return own_bounce;
         };
         if q <= 0.0 {
             return own_bounce;
         }
+        let (v, c) = self.curved_rule(i, x, y, idx, own_bounce, slot, q);
+        match self.walls.and_then(|w| w.uw.get(slot)) {
+            Some(u) => v + c * u[i],
+            None => v,
+        }
+    }
+
+    /// The interpolated rule on a cut link at rest, and the coefficient of the moving-wall term
+    /// 6w_i(c_i·u_w) in it. The coefficient is fixed by requiring a uniform flow at the wall
+    /// velocity to be reproduced exactly: f_i = f_eq,i(u_w) when every f* is f_eq(u_w).
+    #[allow(clippy::too_many_arguments)]
+    #[inline(always)]
+    fn curved_rule(&self, i: usize, x: i32, y: i32, idx: usize, own_bounce: Real, slot: usize, q: Real) -> (Real, Real) {
         let o = OPP[i];
-        if q >= 0.5 {
+        let w = self.walls.expect("curved walls");
+        let cli = w.scheme.is_cli();
+        let pre = (!w.pre.is_empty()).then(|| &w.pre[slot]);
+        let scheme = match w.scheme {
+            WallScheme::Mgli if q < 0.5 => WallScheme::Mguli,
+            WallScheme::Mgli => WallScheme::Mgdli,
+            s => s,
+        };
+        if scheme == WallScheme::Mgdli {
             let a = 0.5 / q;
-            return a * own_bounce + (1.0 - a) * self.f[idx * Q + i];
+            let n = pre.map_or(0.0, |p| 0.5 * ((own_bounce - self.f[idx * Q + i]) - (p[o] - p[i])));
+            return (a * own_bounce + (1.0 - a) * (self.f[idx * Q + i] + n), a);
+        }
+        if q >= 0.5 && !cli && scheme != WallScheme::Mguli {
+            let a = 0.5 / q;
+            return (a * own_bounce + (1.0 - a) * self.f[idx * Q + i], a);
         }
         let mut fx = x + CX[i];
         let mut fy = y + CY[i];
@@ -332,13 +514,33 @@ impl Ctx<'_> {
             fy = fy.rem_euclid(self.ny);
         }
         if fx < 0 || fy < 0 || fx >= self.nx || fy >= self.ny {
-            return own_bounce;
+            return (own_bounce, 1.0);
         }
         let s = (fy * self.nx + fx) as usize;
         if self.solid[s] {
-            return own_bounce;
+            return (own_bounce, 1.0);
         }
-        2.0 * q * own_bounce + (1.0 - 2.0 * q) * self.f[s * Q + o]
+        if cli {
+            let k = (1.0 - 2.0 * q) / (1.0 + 2.0 * q);
+            // The neighbour's pre-collision value at x_f, f_ī(x_f, t), is its post-collision
+            // value one step earlier, f*_ī(x_f + c_i, t − 1).
+            let nb = match pre {
+                Some(p) if w.nb_lag != 0.0 => (1.0 - w.nb_lag) * self.f[s * Q + o] + w.nb_lag * p[o],
+                _ => self.f[s * Q + o],
+            };
+            let mut v = own_bounce + k * (nb - self.f[idx * Q + i]);
+            if w.lag != 0.0 && !w.prev.is_empty() {
+                let b = w.lag_at(q, self.tau);
+                v += b * (w.prev[slot][i] - own_bounce);
+            }
+            return (v, 1.0 + k);
+        }
+        let mut v = 2.0 * q * own_bounce + (1.0 - 2.0 * q) * self.f[s * Q + o];
+        if scheme == WallScheme::Mguli {
+            let n = pre.map_or(0.0, |p| 0.5 * ((own_bounce - self.f[idx * Q + i]) - (p[o] - p[i])));
+            v += (1.0 - 2.0 * q) * n;
+        }
+        (v, 1.0)
     }
 }
 
@@ -360,7 +562,7 @@ impl Lbm {
             uy: vec![0.0; n],
             tau: 1.0,
             smagorinsky: 0.0,
-            regularized: true,
+            collision: Collision::Regularized,
             sponge: None,
             force: [0.0; 2],
             force_field: None,
@@ -396,6 +598,165 @@ impl Lbm {
     /// All populations after the last step, array-of-structs: `f[cell * 9 + i]`.
     pub fn f(&self) -> &[Real] {
         &self.f
+    }
+
+    /// Total mass Σρ over the fluid cells.
+    pub fn mass(&self) -> f64 {
+        let mut m = 0.0;
+        for (k, &s) in self.solid.iter().enumerate() {
+            if !s {
+                m += self.f[k * Q..k * Q + Q].iter().map(|&v| v as f64).sum::<f64>();
+            }
+        }
+        m
+    }
+
+    /// Spread mass `dm` evenly over the fluid cells as a rest-state density shift
+    /// (f_i += w_i·δρ), which leaves the momentum unchanged. Interpolated bounce-back does not
+    /// conserve mass exactly, so a closed domain with curved walls slowly loses or gains it;
+    /// calling this with the deficit keeps the mean density fixed.
+    pub fn add_mass(&mut self, dm: f64) {
+        let fluid = self.solid.iter().filter(|&&s| !s).count();
+        if fluid == 0 {
+            return;
+        }
+        let d = dm / fluid as f64;
+        for (k, &s) in self.solid.iter().enumerate() {
+            if !s {
+                for i in 0..Q {
+                    self.f[k * Q + i] += (W[i] as f64 * d) as Real;
+                }
+            }
+        }
+    }
+
+    /// For linear stability probes: on fluid cells, take the deviation of f from the rest state
+    /// at the current mean density, d_i = f_i − w_i·ρ̄, return its RMS and multiply it by `s`.
+    /// The mean density itself is left alone, so mass drift does not count as growth.
+    pub fn scale_deviation(&mut self, s: f64) -> f64 {
+        let fluid: Vec<usize> = (0..self.solid.len()).filter(|&k| !self.solid[k]).collect();
+        if fluid.is_empty() {
+            return 0.0;
+        }
+        let rho_bar = self.mass() / fluid.len() as f64;
+        let mut sum = 0.0f64;
+        for &k in &fluid {
+            for i in 0..Q {
+                let base = W[i] as f64 * rho_bar;
+                let d = self.f[k * Q + i] as f64 - base;
+                sum += d * d;
+                self.f[k * Q + i] = (base + s * d) as Real;
+            }
+        }
+        // The lagged wall term's stored populations are part of the state: scale them too.
+        if let Some(w) = self.walls.as_mut() {
+            for p in w.prev.iter_mut().chain(w.pre.iter_mut()) {
+                for i in 0..Q {
+                    if p[i] != 0.0 {
+                        let base = W[i] as f64 * rho_bar;
+                        p[i] = (base + s * (p[i] as f64 - base)) as Real;
+                    }
+                }
+            }
+        }
+        (sum / (fluid.len() * Q) as f64).sqrt()
+    }
+
+    /// For tangent-linear probes: on fluid cells, d = f − f_base; return the RMS of d and set
+    /// f = f_base + s·d. `base` must have the same grid.
+    pub fn scale_deviation_from(&mut self, base: &Lbm, s: f64) -> f64 {
+        let (mut sum, mut cells) = (0.0f64, 0usize);
+        for k in 0..self.solid.len() {
+            if self.solid[k] {
+                continue;
+            }
+            cells += 1;
+            for i in 0..Q {
+                let b = base.f[k * Q + i] as f64;
+                let d = self.f[k * Q + i] as f64 - b;
+                sum += d * d;
+                self.f[k * Q + i] = (b + s * d) as Real;
+            }
+        }
+        if let (Some(w), Some(bw)) = (self.walls.as_mut(), base.walls.as_ref()) {
+            if w.prev.len() == bw.prev.len() {
+                for (p, pb) in w.prev.iter_mut().zip(&bw.prev) {
+                    for i in 0..Q {
+                        p[i] = (pb[i] as f64 + s * (p[i] as f64 - pb[i] as f64)) as Real;
+                    }
+                }
+            }
+            if w.pre.len() == bw.pre.len() {
+                for (p, pb) in w.pre.iter_mut().zip(&bw.pre) {
+                    for i in 0..Q {
+                        p[i] = (pb[i] as f64 + s * (p[i] as f64 - pb[i] as f64)) as Real;
+                    }
+                }
+            }
+        }
+        (sum / (cells.max(1) * Q) as f64).sqrt()
+    }
+
+    /// The full dynamical state as one vector, for linearised spectra: the nine populations of
+    /// every fluid cell in index order, then the stored previous-step halfway terms of the
+    /// lagged CLI wall (slot by slot, cut directions in ascending order) once a step has
+    /// allocated them. Solid cells are reset every step and carry no state.
+    pub fn state(&self) -> Vec<f64> {
+        let mut s = Vec::new();
+        for k in 0..self.solid.len() {
+            if !self.solid[k] {
+                s.extend(self.f[k * Q..k * Q + Q].iter().map(|&v| v as f64));
+            }
+        }
+        if let Some(w) = &self.walls {
+            for (k, p) in w.prev.iter().enumerate() {
+                for i in 1..Q {
+                    if w.q[k][i] > 0.0 {
+                        s.push(p[i] as f64);
+                    }
+                }
+            }
+            for (k, p) in w.pre.iter().enumerate() {
+                for i in 1..Q {
+                    if w.q[k][i] > 0.0 || w.q[k][OPP[i]] > 0.0 {
+                        s.push(p[i] as f64);
+                    }
+                }
+            }
+        }
+        s
+    }
+
+    /// Inverse of [`Lbm::state`]; `s` must come from a state of the same layout.
+    pub fn set_state(&mut self, s: &[f64]) {
+        let mut n = 0;
+        for k in 0..self.solid.len() {
+            if !self.solid[k] {
+                for i in 0..Q {
+                    self.f[k * Q + i] = s[n] as Real;
+                    n += 1;
+                }
+            }
+        }
+        if let Some(w) = self.walls.as_mut() {
+            for k in 0..w.prev.len() {
+                for i in 1..Q {
+                    if w.q[k][i] > 0.0 {
+                        w.prev[k][i] = s[n] as Real;
+                        n += 1;
+                    }
+                }
+            }
+            for k in 0..w.pre.len() {
+                for i in 1..Q {
+                    if w.q[k][i] > 0.0 || w.q[k][OPP[i]] > 0.0 {
+                        w.pre[k][i] = s[n] as Real;
+                        n += 1;
+                    }
+                }
+            }
+        }
+        assert_eq!(n, s.len(), "state layout mismatch");
     }
 
     pub fn is_solid(&self, x: usize, y: usize) -> bool {
@@ -496,6 +857,110 @@ impl Lbm {
         n
     }
 
+    /// Give the curved walls a tangential or rigid-body velocity u_w(x, y), evaluated where each
+    /// link crosses the wall. Call after [`Lbm::set_curved_walls`]. The geometry stays fixed, so
+    /// this models a rotating or sliding wall, not a body that moves through the grid. The
+    /// momentum-exchange force does not include the moving-wall correction.
+    pub fn set_wall_velocity(&mut self, u: impl Fn(f64, f64) -> (f64, f64)) {
+        let nx = self.nx;
+        let Some(w) = self.walls.as_mut() else { return };
+        let mut uw = vec![[0.0 as Real; Q]; w.q.len()];
+        for (&c, &k) in &w.slot {
+            let (x0, y0) = ((c as usize % nx) as f64 + 0.5, (c as usize / nx) as f64 + 0.5);
+            for i in 1..Q {
+                let q = w.q[k as usize][i] as f64;
+                if q > 0.0 {
+                    let (ux, uy) = u(x0 - q * CX[i] as f64, y0 - q * CY[i] as f64);
+                    uw[k as usize][i] = (6.0 * W[i] as f64 * (CX[i] as f64 * ux + CY[i] as f64 * uy)) as Real;
+                }
+            }
+        }
+        w.uw = uw;
+    }
+
+    /// Choose the interpolation used by curved walls. Call after [`Lbm::set_curved_walls`];
+    /// it has no effect on staircase walls.
+    pub fn set_wall_scheme(&mut self, scheme: WallScheme) {
+        if let Some(w) = self.walls.as_mut() {
+            w.scheme = scheme;
+            let damped = scheme == WallScheme::CliDamped;
+            w.lag = if damped { 0.25 } else { 0.0 };
+            w.lag_slope = if damped { 2.0 } else { 0.0 };
+            w.lag_top = if damped { 1.0 } else { 0.0 };
+            w.lag_visc = if damped { 8.0 } else { 0.0 };
+            w.prev.clear();
+            w.pre.clear();
+        }
+    }
+
+    /// Study overrides of the CLI lag from the environment: `NSIM_CLI_LAG` sets β,
+    /// `NSIM_CLI_LAG_SLOPE` sets the slope s of the q-dependent lag min(β, s·q, t·(1 − q)) (0
+    /// gives a fixed β on every link), `NSIM_CLI_LAG_TOP` sets t (0 drops that cap), and
+    /// `NSIM_CLI_LAG_VISC` sets the c of the q > ½ cap c·(τ − ½)/(2q − 1) (0 drops it).
+    pub fn apply_cli_lag_env(&mut self) {
+        let get = |k: &str| std::env::var(k).ok().and_then(|s| s.parse::<Real>().ok());
+        if let Some(b) = get("NSIM_CLI_LAG") {
+            self.set_cli_lag(b);
+        }
+        if let (Some(sl), Some(w)) = (get("NSIM_CLI_LAG_SLOPE"), self.walls.as_mut()) {
+            w.lag_slope = sl;
+        }
+        if let (Some(t), Some(w)) = (get("NSIM_CLI_LAG_TOP"), self.walls.as_mut()) {
+            w.lag_top = t;
+        }
+        if let (Some(c), Some(w)) = (get("NSIM_CLI_LAG_VISC"), self.walls.as_mut()) {
+            w.lag_visc = c;
+        }
+        if let Some(l) = get("NSIM_CLI_NB_LAG") {
+            self.set_cli_neighbour_lag(l);
+        }
+    }
+
+    /// Weight 1 − I of the pre-collision value in CLI's neighbour term (the LI+ flag I(t) of
+    /// Ginzburg et al. 2023). 0 is plain CLI. For comparison studies.
+    pub fn set_cli_neighbour_lag(&mut self, l: Real) {
+        if let Some(w) = self.walls.as_mut() {
+            w.nb_lag = l;
+            w.pre.clear();
+        }
+    }
+
+    /// Override the lag β of [`WallScheme::CliDamped`] (for stability studies).
+    pub fn set_cli_lag(&mut self, beta: Real) {
+        if let Some(w) = self.walls.as_mut() {
+            w.lag = beta;
+            w.prev.clear();
+        }
+    }
+
+    /// Override the slope s of the q-dependent lag min(β, s·q); 0 gives a fixed β on every link.
+    pub fn set_cli_lag_slope(&mut self, slope: Real) {
+        if let Some(w) = self.walls.as_mut() {
+            w.lag_slope = slope;
+        }
+    }
+
+    /// Store f*_ī(x_f) on every curved link, read from this step's input populations, for the
+    /// next step's lag term.
+    fn record_cli_history(&mut self) {
+        let Some(w) = self.walls.as_mut() else { return };
+        if !w.scheme.is_cli() || w.lag == 0.0 {
+            return;
+        }
+        if w.prev.len() != w.q.len() {
+            w.prev = vec![[0.0; Q]; w.q.len()];
+        }
+        let f = &self.f;
+        for (&c, &k) in &w.slot {
+            let idx = c as usize;
+            for i in 1..Q {
+                if w.q[k as usize][i] > 0.0 {
+                    w.prev[k as usize][i] = f[idx * Q + OPP[i]];
+                }
+            }
+        }
+    }
+
     /// Interpolated-bounce-back wall data, if [`Lbm::set_curved_walls`] was called since the
     /// mask last changed.
     pub fn curved_walls(&self) -> Option<&WallLinks> {
@@ -569,15 +1034,35 @@ impl Lbm {
             edges: self.edges,
             px: self.edges.periodic_x(),
             py: self.edges.periodic_y(),
+            tau: self.tau,
         };
+        let ny = self.ny;
         let solid = &self.solid;
         let tau = self.tau;
         let cs2 = self.smagorinsky * self.smagorinsky;
-        let reg = self.regularized;
+        let reg = self.collision == Collision::Regularized;
+        let magic = match self.collision {
+            Collision::Trt { magic } => Some(magic),
+            _ => None,
+        };
         let sponge = self.sponge.as_deref();
         let g = self.force;
         let ff = self.force_field.as_deref();
         let eq0 = equilibrium(1.0, 0.0, 0.0);
+        // Pre-collision populations of the wall cells this step, for rules that read them next
+        // step. Fetching is a pure function of the current state, so this pass gives exactly
+        // the values the main loop computes.
+        let new_pre: Option<Vec<[Real; Q]>> = ctx.walls.filter(|w| SPECIAL && w.needs_pre()).map(|w| {
+            let mut v = vec![[0.0; Q]; w.q.len()];
+            for (&c, &k) in &w.slot {
+                let idx = c as usize;
+                let (x, y) = ((idx % nx) as i32, (idx / nx) as i32);
+                for i in 0..Q {
+                    v[k as usize][i] = ctx.fetch::<true>(i, x, y, idx).0;
+                }
+            }
+            v
+        });
 
         let total = self
             .f2
@@ -588,6 +1073,7 @@ impl Lbm {
             .enumerate()
             .map(|(y, (((fo, rr), uxr), uyr))| {
                 let mut acc = [0.0f64; 2];
+                let y_inner = y > 0 && y + 1 < ny;
                 for x in 0..nx {
                     let idx = y * nx + x;
                     let out = &mut fo[x * Q..x * Q + Q];
@@ -600,11 +1086,17 @@ impl Lbm {
                     }
                     let mut fi = [0.0 as Real; Q];
                     let mut hit = 0u16;
-                    for (i, slot) in fi.iter_mut().enumerate() {
-                        let (v, h) = ctx.fetch::<SPECIAL>(i, x as i32, y as i32, idx);
-                        *slot = v;
-                        if h {
-                            hit |= 1 << i;
+                    if y_inner && x > 0 && x + 1 < nx {
+                        for (i, slot) in fi.iter_mut().enumerate() {
+                            let (v, h) = ctx.fetch_interior::<SPECIAL>(i, x as i32, y as i32, idx);
+                            *slot = v;
+                            hit |= (h as u16) << i;
+                        }
+                    } else {
+                        for (i, slot) in fi.iter_mut().enumerate() {
+                            let (v, h) = ctx.fetch::<SPECIAL>(i, x as i32, y as i32, idx);
+                            *slot = v;
+                            hit |= (h as u16) << i;
                         }
                     }
 
@@ -647,6 +1139,27 @@ impl Lbm {
                     }
                     let omega = 1.0 / t;
                     let forced = fx != 0.0 || fy != 0.0;
+                    if let Some(lam) = magic {
+                        // TRT: f± = (f_i ± f_ī)/2 relax with ω and ω⁻. The Guo source splits the
+                        // same way: its even part W(−3u·F + 9(c·u)(c·F)) goes with ω and its odd
+                        // part 3W c·F with ω⁻.
+                        let om = 1.0 / (0.5 + lam / (t - 0.5));
+                        let (pp, pm) = (1.0 - 0.5 * omega, 1.0 - 0.5 * om);
+                        let uf = ux * fx + uy * fy;
+                        for i in 0..Q {
+                            let o = OPP[i];
+                            let (sp, sm) = (0.5 * (fi[i] + fi[o]), 0.5 * (fi[i] - fi[o]));
+                            let (ep, em) = (0.5 * (fe[i] + fe[o]), 0.5 * (fe[i] - fe[o]));
+                            let mut v = fi[i] - omega * (sp - ep) - om * (sm - em);
+                            if forced {
+                                let (cx, cy) = (CXR[i], CYR[i]);
+                                let cf = cx * fx + cy * fy;
+                                let cu = cx * ux + cy * uy;
+                                v += W[i] * (pp * (9.0 * cu * cf - 3.0 * uf) + pm * 3.0 * cf);
+                            }
+                            out[i] = v;
+                        }
+                    } else {
                     let pref = 1.0 - 0.5 * omega;
                     let keep = 1.0 - omega;
                     for i in 0..Q {
@@ -674,6 +1187,7 @@ impl Lbm {
                                     + 9.0 * cu * (cx * fx + cy * fy));
                         }
                         out[i] = v;
+                        }
                     }
                     rr[x] = rho;
                     uxr[x] = ux;
@@ -696,6 +1210,10 @@ impl Lbm {
             })
             .reduce(|| [0.0; 2], |a, b| [a[0] + b[0], a[1] + b[1]]);
 
+        self.record_cli_history();
+        if let (Some(p), Some(w)) = (new_pre, self.walls.as_mut()) {
+            w.pre = p;
+        }
         std::mem::swap(&mut self.f, &mut self.f2);
         self.obstacle_force = total;
         self.time += 1;

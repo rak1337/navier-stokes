@@ -26,23 +26,32 @@ pub type Real = f64;
 #[cfg(all(feature = "f64", feature = "gpu"))]
 compile_error!("the f64 feature is for the headless CPU solver; build with --no-default-features --features f64");
 
+pub mod arnoldi;
 pub mod art;
 pub mod audio;
 pub mod benchmark;
 pub mod bodyart;
 pub mod diagnostics;
+pub mod errmodel;
 pub mod geometry;
 #[cfg(feature = "gpu")]
 pub mod gpu;
 pub mod lattice;
+pub mod gapmodes;
 pub mod lbm;
+pub mod linalg;
 pub mod machine;
+pub mod mms;
+pub mod perturb;
+pub mod porous;
+pub mod stability;
 pub mod mathtex;
 pub mod output;
 pub mod render;
 pub mod scalar;
 pub mod scenarios;
 pub mod sim;
+pub mod spectrum;
 pub mod study;
 #[cfg(feature = "studio")]
 pub mod studio;

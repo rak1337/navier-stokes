@@ -17,7 +17,7 @@
 //! (x, y_up) maps to (x·D/0.1, H − y_up·D/0.1).
 
 use crate::geometry::{Part, Shape};
-use crate::lbm::{Boundary, Edges, Lbm};
+use crate::lbm::{Boundary, Edges, Lbm, Collision};
 use crate::sim::Sim;
 use crate::Real;
 use std::time::Instant;
@@ -29,13 +29,40 @@ pub enum Walls {
     Staircase,
     /// Bouzidi–Firdaouss–Lallemand (2001) interpolated bounce-back at the true circle.
     Bouzidi,
+    /// Ginzburg–d'Humières (2003) central linear interpolation at the true wall.
+    Cli,
+    /// CLI with a lagged halfway term: the same steady state, stable with flow.
+    CliDamped,
+    /// Ginzburg's MGULI: CLI's steady state without its staggered invariant (comparison only).
+    Mguli,
+    /// Ginzburg's MGDLI: single-node, CLI's steady state (comparison only).
+    Mgdli,
+    /// MGULI for q < ½, MGDLI for q ≥ ½ (comparison only).
+    Mgli,
 }
 
 impl Walls {
+    /// The interpolation used by curved walls (Bouzidi for staircase, where it is unused).
+    pub fn scheme(self) -> crate::lbm::WallScheme {
+        match self {
+            Walls::Cli => crate::lbm::WallScheme::Cli,
+            Walls::CliDamped => crate::lbm::WallScheme::CliDamped,
+            Walls::Mguli => crate::lbm::WallScheme::Mguli,
+            Walls::Mgdli => crate::lbm::WallScheme::Mgdli,
+            Walls::Mgli => crate::lbm::WallScheme::Mgli,
+            _ => crate::lbm::WallScheme::Bouzidi,
+        }
+    }
+
     pub fn name(self) -> &'static str {
         match self {
             Walls::Staircase => "staircase",
             Walls::Bouzidi => "bouzidi",
+            Walls::Cli => "cli",
+            Walls::CliDamped => "cli-damped",
+            Walls::Mguli => "mguli",
+            Walls::Mgdli => "mgdli",
+            Walls::Mgli => "mgli",
         }
     }
 }
@@ -49,6 +76,7 @@ pub struct Case {
     /// Mean inflow speed Ū in lattice units. The peak inflow is 1.5 Ū.
     pub u_mean: f64,
     pub walls: Walls,
+    pub collision: Collision,
 }
 
 /// Published values. `low..high` are the bounds Schäfer & Turek (1996) gave for the
@@ -121,6 +149,7 @@ pub fn setup(c: &Case) -> Sim {
         bottom: Boundary::Wall,
     };
     let mut l = Lbm::new(nx, ny, nu as Real, edges);
+    l.collision = c.collision;
     // u(y) = 4 U_max y (H − y)/H² with U_max = 1.5 Ū, sampled at cell centres.
     l.inlet_profile = Some(
         (0..ny)
@@ -144,10 +173,30 @@ pub fn setup(c: &Case) -> Sim {
         }
     }
     let (cx, cy) = cylinder_centre(c);
-    s.set_parts(vec![Part::body(Shape::Circle { cx, cy, r: 0.5 * d })]);
-    if c.walls == Walls::Bouzidi {
-        let r2 = 0.25 * d * d;
-        s.lbm.set_curved_walls(move |x, y| (x - cx).powi(2) + (y - cy).powi(2) <= r2);
+    // NSIM_2D2_BODY=naca:<code>:<aoa°> swaps the cylinder for a NACA 4-digit section of chord
+    // 2D with its quarter-chord at the cylinder centre, for the second-geometry wall study. The
+    // force coefficients are still normalised by D; the cylinder's reference values do not apply.
+    let body = match std::env::var("NSIM_2D2_BODY").ok() {
+        Some(v) => {
+            let f: Vec<&str> = v.split(':').collect();
+            assert!(f.len() == 3 && f[0] == "naca", "NSIM_2D2_BODY must be naca:<code>:<aoa°>");
+            Shape::naca4(f[1], 2.0 * d, cx, cy, f[2].parse().expect("angle of attack")).expect("NACA code")
+        }
+        None => Shape::Circle { cx, cy, r: 0.5 * d },
+    };
+    s.set_parts(vec![Part::body(body.clone())]);
+    if c.walls != Walls::Staircase {
+        s.lbm.set_curved_walls(move |x, y| body.contains(x, y));
+        s.lbm.set_wall_scheme(c.walls.scheme());
+        s.lbm.apply_cli_lag_env();
+        // Optional rigid rotation of the cylinder, for the moving-wall study: the surface speed
+        // is NSIM_2D2_ROTATE · Ū, counter-clockwise for positive values. The force keeps no
+        // moving-wall correction, so only the flow (lift, ripple, Strouhal number) is compared.
+        if let Some(a) = std::env::var("NSIM_2D2_ROTATE").ok().and_then(|v| v.parse::<f64>().ok()) {
+            let om = a * c.u_mean / (0.5 * d);
+            assert!(om * 0.5 * d <= 0.1 + 1e-12, "surface speed must stay at or below 0.1");
+            s.lbm.set_wall_velocity(move |x, y| (-om * (y - cy), om * (x - cx)));
+        }
     }
     // The inlet (which reflects sound) and the pressure outlet form a quarter-wave organ pipe
     // with period 4·L/c_s = 4√3·nx steps. A ramp shorter than that rings the pipe, and the
@@ -257,6 +306,16 @@ pub fn run_periodic(c: &Case, warm_t: f64, measure_t: f64) -> Outcome {
             cl_max = cl_max.max(cl);
             lift.push(cl);
         }
+    }
+    if std::env::var_os("NSIM_2D2_RIPPLE").is_some() && lift.len() > 2 {
+        // Period-2 content of the lift: the RMS of half the second difference, which passes
+        // the step-to-step mode in full and the shedding (thousands of steps long) hardly at all.
+        let n = (lift.len() - 2) as f64;
+        let rms = (lift.windows(3).map(|w| (0.5 * (w[0] - 2.0 * w[1] + w[2])).powi(2)).sum::<f64>() / n).sqrt();
+        let max = lift.windows(3).map(|w| (0.5 * (w[0] - 2.0 * w[1] + w[2])).abs()).fold(0.0, f64::max);
+        let half = |s: &[f64]| (s.windows(3).map(|w| (0.5 * (w[0] - 2.0 * w[1] + w[2])).powi(2)).sum::<f64>() / (s.len() - 2) as f64).sqrt();
+        let (a, b) = lift.split_at(lift.len() / 2);
+        eprintln!("lift period-2 ripple: rms {rms:.3e}, max {max:.3e}, rms first/second half {:.3e}/{:.3e}", half(a), half(b));
     }
     let st = crate::diagnostics::dominant_frequency(&lift).map(|f| f * t_conv);
     let (cd, cl) = coefficients(&s);

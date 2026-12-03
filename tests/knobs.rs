@@ -33,3 +33,31 @@ fn every_shape_builds() {
         assert!(sim.lbm.solid().iter().any(|&w| w), "{s} has no solid cells");
     }
 }
+
+#[test]
+fn ground_effect_road_and_underbody_gap() {
+    use navier_stokes::lbm::Boundary;
+    let base = Params { detail: Some(0.5), ride: Some(0.05), ..Default::default() };
+    let rolling = scenarios::build("ground-effect", &base).unwrap();
+    let fixed = scenarios::build("ground-effect", &Params { road: Some(0.0), ..base.clone() }).unwrap();
+    let u = rolling.u_ref;
+    assert_eq!(rolling.inlets().bottom, Boundary::MovingWall { ux: u, uy: 0.0 });
+    assert_eq!(fixed.inlets().bottom, Boundary::Wall);
+    // Only the road differs.
+    assert_eq!(rolling.lbm.solid(), fixed.lbm.solid());
+
+    // The wheels are outboard of the section, so the air under the body is open from nose to
+    // tail: no cell lower than the ride height is solid, and the body comes down to it.
+    let l = &rolling.lbm;
+    let len = rolling.l_ref as f64;
+    let ride = 0.05 * len;
+    let gap_top = (l.ny as f64 - ride + 0.5) as usize;
+    for x in 0..l.nx {
+        for y in gap_top..l.ny {
+            assert!(!l.solid()[y * l.nx + x], "solid cell under the body at ({x}, {y})");
+        }
+    }
+    let y = (l.ny as f64 - ride - 1.5) as usize;
+    assert!((0..l.nx).any(|x| l.solid()[y * l.nx + x]), "the body does not come down to the ride height");
+    assert!(rolling.parts.iter().any(|p| !p.solid && p.role == navier_stokes::geometry::Role::Tyre));
+}

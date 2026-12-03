@@ -252,7 +252,7 @@ fn rel(v: f64, r: f64) -> f64 {
 /// Schäfer–Turek 2D-1 (Re = 20, steady): C_d and Δp relative errors. τ = 0.59.
 pub fn schafer_turek_2d1(d: usize) -> Vec<Check> {
     use crate::benchmark::{run_steady, Case, Walls, REF_2D1_CD, REF_2D1_DP};
-    let c = Case { d, re: 20.0, u_mean: 0.03 * 20.0 / d as f64, walls: Walls::Bouzidi };
+    let c = Case { d, re: 20.0, u_mean: 0.03 * 20.0 / d as f64, walls: Walls::Bouzidi, collision: crate::lbm::Collision::Regularized };
     let o = run_steady(&c, 1e-7, 400.0);
     let detail = |v: f64, r: f64| format!("{v:.4} vs {r:.4}, D = {d}, tau = {:.3}, {} steps", o.tau, o.steps);
     vec![
@@ -264,7 +264,7 @@ pub fn schafer_turek_2d1(d: usize) -> Vec<Check> {
 /// Schäfer–Turek 2D-2 (Re = 100, periodic): C_d,max, C_l,max and St. τ = 0.536.
 pub fn schafer_turek_2d2(d: usize) -> Vec<Check> {
     use crate::benchmark::{run_periodic, Case, Walls, REF_2D2_CDMAX, REF_2D2_CLMAX, REF_2D2_ST};
-    let c = Case { d, re: 100.0, u_mean: 0.06 * 20.0 / d as f64, walls: Walls::Bouzidi };
+    let c = Case { d, re: 100.0, u_mean: 0.06 * 20.0 / d as f64, walls: Walls::Bouzidi, collision: crate::lbm::Collision::Regularized };
     let o = run_periodic(&c, 60.0, 30.0);
     let (cd, cl, st) = (o.cd_max.unwrap_or(f64::NAN), o.cl_max.unwrap_or(f64::NAN), o.st.unwrap_or(f64::NAN));
     let detail = |v: f64, r: f64| format!("{v:.4} vs {r:.4}, D = {d}, tau = {:.3}, {} steps", o.tau, o.steps);
