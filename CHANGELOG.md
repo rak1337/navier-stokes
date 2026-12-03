@@ -2,7 +2,7 @@
 
 All notable changes to this project. Versions follow [Semantic Versioning](https://semver.org).
 
-## Unreleased
+## 0.3.0 (2026-12-03)
 
 ### Added
 
@@ -66,7 +66,6 @@ All notable changes to this project. Versions follow [Semantic Versioning](https
   `examples/kernel_bench.rs` times the solver without rendering or output.
 - The JOSS software paper moved to `paper/joss/`; `paper/paper.md` is now the methods paper on
   damped CLI.
-
 - **2D-2 peak lift is no longer an open item.** `docs/verification.md` now quotes the converged
   finite-element series on the benchmark's FEATFLOW page (C_l,max = 0.9859–0.9860 on levels 5–6).
   The D = 80 TRT runs (0.9853–0.9855) agree with it to 0.05%; the 1.5% shortfall was against the
