@@ -1,0 +1,12 @@
+# Static Worker for navier-stokes.rakshak.dev, the project's showcase site.
+# Cloudflare Workers Builds: build `./scripts/build-site.sh`, deploy `npx wrangler deploy`.
+name = "navier-stokes"
+compatibility_date = "2026-11-01"
+
+[assets]
+directory = "./site-dist"
+not_found_handling = "404-page"
+
+[[routes]]
+pattern = "navier-stokes.rakshak.dev"
+custom_domain = true

@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>navier-stokes — a verified flow solver in Rust</title>
+<meta name="description" content="A 2D incompressible flow solver (lattice Boltzmann, D2Q9) in Rust with a GPU studio, checked against exact solutions and published benchmarks.">
+<meta name="theme-color" content="#07080a">
+<meta property="og:title" content="navier-stokes — a verified flow solver in Rust">
+<meta property="og:description" content="Lattice Boltzmann in Rust with a GPU studio. Second-order on Taylor–Green, Schäfer–Turek drag within 0.10%, and a new stability result for curved walls.">
+<meta property="og:image" content="https://navier-stokes.rakshak.dev/media/vortex-hero.jpg">
+<link rel="icon" href="/logo.svg" type="image/svg+xml">
+<script defer src="/update-notice.js"></script>
+<style>
+  :root { --bg: #07080a; --ink: #efe9dc; --soft: #a49c8b; --dim: #6d675b; --gold: #e2b36a; --teal: #6fd3c4; --rose: #e48ab0; --line: rgba(239,233,220,.12); }
+  * { box-sizing: border-box; }
+  html { background: var(--bg); color: var(--ink); scroll-behavior: smooth; }
+  body { margin: 0; font: 17px/1.6 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow-x: hidden; }
+  .serif { font-family: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif; }
+  .mono { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+  a { color: var(--gold); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  img, video { display: block; max-width: 100%; }
+
+  /* Hero */
+  .hero { position: relative; min-height: 100svh; display: grid; align-items: end; overflow: hidden; }
+  .hero .bg { position: absolute; inset: 0; background: url("/media/vortex-hero.jpg") center 70%/cover no-repeat; transform: scale(1.06); animation: drift 40s ease-in-out infinite alternate; }
+  .hero::after { content: ""; position: absolute; inset: 0; background: radial-gradient(120% 90% at 20% 100%, rgba(7,8,10,.96) 20%, rgba(7,8,10,.55) 60%, rgba(7,8,10,.2) 100%); }
+  @keyframes drift { to { transform: scale(1.12) translateX(-2.5%); } }
+  .hero .inner { position: relative; z-index: 1; padding: 0 6vw 9vh; max-width: 1200px; }
+  .kicker { letter-spacing: .28em; text-transform: uppercase; font-size: 12px; color: var(--gold); }
+  h1 { font-size: clamp(56px, 11vw, 150px); line-height: .9; margin: 18px 0 0; font-weight: 600; letter-spacing: -.02em; }
+  h1 .dash { color: var(--gold); }
+  .tag { font-size: clamp(19px, 2.2vw, 26px); color: var(--ink); max-width: 760px; margin: 22px 0 0; opacity: .92; }
+  .eq { margin-top: 34px; font-size: clamp(18px, 2.4vw, 28px); color: var(--ink); opacity: .9; }
+  .eq math { display: block; }
+  .eq .small { margin-top: 8px; font-size: .62em; color: var(--soft); }
+  .cta { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 36px; }
+  .btn { border: 1px solid var(--line); padding: 11px 18px; border-radius: 999px; color: var(--ink); background: rgba(239,233,220,.06); backdrop-filter: blur(6px); font-size: 15px; }
+  .btn.primary { background: var(--gold); color: #1a1408; border-color: var(--gold); font-weight: 600; }
+  .btn:hover { text-decoration: none; filter: brightness(1.1); }
+  .scroll { position: absolute; z-index: 1; right: 6vw; bottom: 9vh; writing-mode: vertical-rl; font-size: 12px; letter-spacing: .3em; color: var(--soft); }
+
+  /* Sections */
+  section { padding: 120px 6vw; max-width: 1280px; margin: 0 auto; }
+  .label { font-size: 12px; letter-spacing: .28em; text-transform: uppercase; color: var(--gold); }
+  h2 { font-size: clamp(34px, 5vw, 64px); line-height: 1.02; margin: 14px 0 22px; font-weight: 600; letter-spacing: -.01em; }
+  .lede { font-size: 20px; color: var(--soft); max-width: 760px; }
+  .grid2 { display: grid; grid-template-columns: 1.1fr .9fr; gap: 56px; align-items: center; }
+
+  .numbers { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; margin-top: 48px; }
+  .numbers div { background: var(--bg); padding: 28px 24px; }
+  .numbers b { display: block; font-size: clamp(30px, 4vw, 48px); line-height: 1; color: var(--ink); font-weight: 600; }
+  .numbers span { display: block; margin-top: 10px; color: var(--soft); font-size: 14px; }
+
+  .film { position: relative; border-radius: 16px; overflow: hidden; border: 1px solid var(--line); background: #000; }
+  .film video { width: 100%; height: auto; }
+  .film button { position: absolute; right: 14px; bottom: 14px; border: 1px solid var(--line); background: rgba(7,8,10,.7); color: var(--ink); border-radius: 999px; padding: 8px 14px; font: inherit; font-size: 14px; cursor: pointer; }
+
+  /* Gallery */
+  .gallery { display: grid; grid-template-columns: repeat(6, 1fr); grid-auto-rows: 120px; gap: 14px; margin-top: 44px; }
+  .gallery figure { margin: 0; position: relative; border-radius: 14px; overflow: hidden; border: 1px solid var(--line); background: #000; }
+  .gallery img { width: 100%; height: 100%; object-fit: cover; transition: transform 1.2s cubic-bezier(.2,.7,.2,1); }
+  .gallery figure:hover img { transform: scale(1.04); }
+  .gallery figcaption { position: absolute; left: 0; right: 0; bottom: 0; padding: 30px 16px 12px; background: linear-gradient(transparent, rgba(7,8,10,.85)); font-size: 14px; color: var(--ink); }
+  .gallery figcaption small { display: block; color: var(--soft); font-size: 12px; }
+  .g-kh { grid-column: span 3; grid-row: span 4; }
+  .g-race { grid-column: span 3; grid-row: span 4; }
+  .g-rb { grid-column: span 6; grid-row: span 4; }
+  .g-cav { grid-column: span 2; grid-row: span 3; }
+  .g-air { grid-column: span 4; grid-row: span 3; }
+
+  /* Verification */
+  .charts { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; margin-top: 44px; }
+  .chart { border: 1px solid var(--line); border-radius: 16px; padding: 22px 22px 16px; background: linear-gradient(180deg, rgba(239,233,220,.03), transparent); }
+  .chart h3 { margin: 0; font-size: 18px; font-weight: 600; }
+  .chart p { margin: 6px 0 12px; color: var(--soft); font-size: 14px; }
+  .chart svg { width: 100%; height: auto; overflow: visible; }
+  .chart text { fill: var(--soft); font-size: 11px; font-family: ui-monospace, Menlo, monospace; }
+  table { width: 100%; border-collapse: collapse; margin-top: 36px; font-size: 15px; }
+  th, td { text-align: left; padding: 12px 10px; border-bottom: 1px solid var(--line); }
+  th { color: var(--soft); font-weight: 500; font-size: 13px; letter-spacing: .04em; }
+  td.r, th.r { text-align: right; }
+  td .pass { color: var(--teal); font-size: 12px; letter-spacing: .12em; }
+
+  /* Research */
+  .finding { border: 1px solid var(--line); border-radius: 20px; padding: 44px; background: radial-gradient(120% 120% at 100% 0%, rgba(228,138,176,.10), transparent 55%), radial-gradient(120% 120% at 0% 100%, rgba(111,211,196,.08), transparent 55%); }
+  .finding .bound { font-size: clamp(24px, 3.4vw, 40px); margin: 26px 0; }
+  .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; margin-top: 30px; }
+  .steps div { border-top: 1px solid var(--line); padding-top: 16px; color: var(--soft); font-size: 15px; }
+  .steps b { display: block; color: var(--ink); font-size: 17px; margin-bottom: 6px; }
+
+  pre { background: #0d0f12; border: 1px solid var(--line); border-radius: 14px; padding: 22px; overflow-x: auto; font-size: 14px; line-height: 1.7; color: var(--ink); }
+  pre .c { color: var(--dim); }
+  .cmds { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-top: 30px; }
+  .cmds div { border: 1px solid var(--line); border-radius: 14px; padding: 18px; }
+  .cmds code { color: var(--gold); font-size: 15px; }
+  .cmds p { color: var(--soft); font-size: 14px; margin: 8px 0 0; }
+
+  footer { border-top: 1px solid var(--line); padding: 40px 6vw 60px; color: var(--soft); font-size: 14px; display: flex; flex-wrap: wrap; gap: 18px; justify-content: space-between; max-width: 1280px; margin: 0 auto; }
+
+  .reveal { opacity: 0; transform: translateY(24px); transition: opacity 1s ease, transform 1s cubic-bezier(.2,.7,.2,1); }
+  .reveal.in { opacity: 1; transform: none; }
+
+  @media (max-width: 900px) {
+    .grid2, .charts { grid-template-columns: 1fr; }
+    .numbers, .cmds { grid-template-columns: 1fr 1fr; }
+    .steps { grid-template-columns: 1fr; }
+    .gallery { grid-template-columns: 1fr 1fr; grid-auto-rows: 160px; }
+    .g-kh, .g-race, .g-rb, .g-cav, .g-air { grid-column: span 2; grid-row: span 2; }
+    .scroll { display: none; }
+    section { padding: 80px 6vw; }
+    .finding { padding: 26px; }
+  }
+  @media (prefers-reduced-motion: reduce) { .hero .bg { animation: none; } .reveal { opacity: 1; transform: none; transition: none; } }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="bg" aria-hidden="true"></div>
+  <div class="inner">
+    <div class="kicker mono">Rust · lattice Boltzmann · GPU · verified</div>
+    <h1 class="serif">navier<span class="dash">–</span>stokes</h1>
+    <p class="tag">A two-dimensional incompressible flow solver that shows its work. Every result is checked against an exact solution or a published benchmark, and the studio draws each term of the equations while the flow runs.</p>
+    <div class="eq serif" aria-label="The incompressible Navier–Stokes equations">
+      <math display="block"><mrow><mfrac><mrow><mo>∂</mo><mi mathvariant="bold">u</mi></mrow><mrow><mo>∂</mo><mi>t</mi></mrow></mfrac><mo>+</mo><mo>(</mo><mi mathvariant="bold">u</mi><mo>·</mo><mo>∇</mo><mo>)</mo><mi mathvariant="bold">u</mi><mo>=</mo><mo>−</mo><mfrac><mn>1</mn><mi>ρ</mi></mfrac><mo>∇</mo><mi>p</mi><mo>+</mo><mi>ν</mi><msup><mo>∇</mo><mn>2</mn></msup><mi mathvariant="bold">u</mi><mo>,</mo><mspace width="1em"/><mo>∇</mo><mo>·</mo><mi mathvariant="bold">u</mi><mo>=</mo><mn>0</mn></mrow></math>
+      <div class="small mono">Above: a vortex street behind a cylinder at Re 150, computed and rendered by nsim.</div>
+    </div>
+    <div class="cta">
+      <a class="btn primary" href="https://github.com/rak1337/navier-stokes">Source on GitHub</a>
+      <a class="btn" href="#verification">See the evidence</a>
+      <a class="btn" href="#run">Run it</a>
+    </div>
+  </div>
+  <div class="scroll mono" aria-hidden="true">scroll</div>
+</header>
+
+<main>
+<section class="reveal">
+  <div class="grid2">
+    <div>
+      <div class="label mono">What it is</div>
+      <h2 class="serif">One binary. Four jobs.</h2>
+      <p class="lede"><code class="mono">nsim</code> solves the incompressible Navier–Stokes equations with the lattice Boltzmann method on a D2Q9 lattice, with BGK, regularised and TRT collision, Smagorinsky large-eddy simulation and curved (Bouzidi) walls. It is about 15,000 lines of Rust with WGSL kernels for the GPU.</p>
+      <p class="lede">The studio runs on the GPU and lets you steer the flow, draw walls into it and measure every term of the momentum equation live. Batch runs write PNG, GIF and MP4, a WAV sonification of the wake and a CSV of forces.</p>
+    </div>
+    <div class="film">
+      <video id="film" src="/media/racecar.mp4" poster="/media/racecar-poster.jpg" autoplay muted loop playsinline preload="metadata" aria-label="An open-wheel race car seen from above, with the vortices of its wake"></video>
+      <button id="sound" type="button" aria-pressed="false">Sound on</button>
+    </div>
+  </div>
+  <div class="numbers">
+    <div><b>2.00</b><span>observed order of accuracy on the exact Taylor–Green vortex</span></div>
+    <div><b>0.10%</b><span>Schäfer–Turek cylinder drag error at D = 40</span></div>
+    <div><b>609</b><span>MLUPS on the GPU (million lattice updates per second)</span></div>
+    <div><b>11</b><span>automated checks that gate every change</span></div>
+  </div>
+</section>
+
+<section class="reveal" id="gallery">
+  <div class="label mono">Gallery</div>
+  <h2 class="serif">Flows it has solved</h2>
+  <p class="lede">Every image here is a frame from the solver, not an illustration.</p>
+  <div class="gallery">
+    <figure class="g-kh"><img src="/media/kelvin-helmholtz.jpg" alt="Kelvin–Helmholtz instability: a shear layer rolling up into spirals" loading="lazy"><figcaption>Kelvin–Helmholtz instability<small>A shear layer rolls up into vortices</small></figcaption></figure>
+    <figure class="g-race"><img src="/media/racecar.jpg" alt="Streamlines and vorticity around a top-down race car" loading="lazy"><figcaption>Race car at Re 3,800<small>Large-eddy simulation, streamlines over vorticity</small></figcaption></figure>
+    <figure class="g-rb"><img src="/media/city.jpg" alt="Wind through a grid of city blocks, with turbulent wakes behind each" loading="lazy"><figcaption>Wind through a city<small>Wakes from every block interact downstream</small></figcaption></figure>
+    <figure class="g-cav"><img src="/media/cavity.jpg" alt="Lid-driven cavity flow" loading="lazy"><figcaption>Lid-driven cavity<small>Checked against Ghia et al.</small></figcaption></figure>
+    <figure class="g-air"><img src="/media/airfoil.jpg" alt="Flow past an airfoil" loading="lazy"><figcaption>Airfoil<small>Curved walls with interpolated bounce-back</small></figcaption></figure>
+  </div>
+</section>
+
+<section class="reveal" id="verification">
+  <div class="label mono">Verification</div>
+  <h2 class="serif">Shown correct, not assumed correct</h2>
+  <p class="lede">The code is verified against exact solutions, then validated against published benchmarks. The full record is in <a href="https://github.com/rak1337/navier-stokes/blob/main/docs/verification.md">docs/verification.md</a>.</p>
+  <div class="charts">
+    <div class="chart">
+      <h3>Second order, as the theory says</h3>
+      <p>Taylor–Green vortex: the error against the exact solution falls by a factor of four each time the grid doubles.</p>
+      <svg id="c-tg" viewBox="0 0 460 280" role="img" aria-label="Log-log plot of L2 error against grid size, slope 2"></svg>
+    </div>
+    <div class="chart">
+      <h3>Curved walls pay off</h3>
+      <p>Schäfer–Turek 2D-1 drag error as the cylinder gets more cells, staircase walls against Bouzidi walls.</p>
+      <svg id="c-st" viewBox="0 0 460 280" role="img" aria-label="Drag error against cylinder diameter for staircase and Bouzidi walls"></svg>
+    </div>
+  </div>
+  <table>
+    <thead><tr><th>Case</th><th>Metric</th><th class="r">Result</th><th class="r">Limit</th><th></th></tr></thead>
+    <tbody>
+      <tr><td>Poiseuille channel</td><td>relative L2 error</td><td class="r mono">2.9e-4</td><td class="r mono">1e-2</td><td><span class="pass mono">PASS</span></td></tr>
+      <tr><td>Taylor–Green vortex, 64²</td><td>|E/E<sub>exact</sub> − 1|</td><td class="r mono">1.3e-3</td><td class="r mono">1e-2</td><td><span class="pass mono">PASS</span></td></tr>
+      <tr><td>Lid-driven cavity, Re 1000</td><td>max |u/U − Ghia|</td><td class="r mono">9.6e-3</td><td class="r mono">4e-2</td><td><span class="pass mono">PASS</span></td></tr>
+      <tr><td>Cylinder wake, Re 100</td><td>|St − 0.175|</td><td class="r mono">1.8e-3</td><td class="r mono">2e-2</td><td><span class="pass mono">PASS</span></td></tr>
+      <tr><td>Schäfer–Turek 2D-1, D = 20</td><td>drag, pressure drop</td><td class="r mono">0.88%, 0.83%</td><td class="r mono">1.5%</td><td><span class="pass mono">PASS</span></td></tr>
+      <tr><td>Schäfer–Turek 2D-2, D = 20</td><td>peak drag, peak lift, Strouhal</td><td class="r mono">2.7%, 1.5%, 6.5e-4</td><td class="r mono">4%, 3%, 5e-3</td><td><span class="pass mono">PASS</span></td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section class="reveal" id="research">
+  <div class="finding">
+    <div class="label mono">Research result</div>
+    <h2 class="serif">A wall rule that breaks when the fluid moves, and a fix</h2>
+    <p class="lede">Ginzburg's central linear interpolation (CLI) is a second-order rule for curved walls. Here it goes unstable once the fluid moves: a staggered mode appears whose growth rate scales with u². A lagged halfway term removes it, keeps the steady solution exactly, and costs one stored value per wall link.</p>
+    <div class="bound serif" aria-label="Stability bound">
+      <math display="block"><mrow><mi>β</mi><mo>≤</mo><mfrac><mrow><mn>4</mn><mo>·</mo><mi>min</mi><mo>(</mo><mi>q</mi><mo>,</mo><mn>1</mn><mo>−</mo><mi>q</mi><mo>)</mo></mrow><mrow><mn>1</mn><mo>+</mo><mn>2</mn><mi>q</mi></mrow></mfrac></mrow></math>
+    </div>
+    <div class="steps">
+      <div><b>Bound, derived</b>The exact stability limit on the lag weight β for a wall at fraction q of a link.</div>
+      <div><b>Rates, predicted</b>Degenerate perturbation theory and a matrix-free Arnoldi eigensolver predict the measured growth rates to 0.1–4%.</div>
+      <div><b>Checked twice</b>An independent Python reference reproduces the key numbers to 4–5 significant figures. A methods paper is in preparation.</div>
+    </div>
+  </div>
+</section>
+
+<section class="reveal" id="run">
+  <div class="label mono">Run it</div>
+  <h2 class="serif">From clone to vortex street</h2>
+  <pre class="mono"><span class="c"># Rust stable, then from the repository folder</span>
+cargo build --release
+./target/release/nsim validate      <span class="c"># pass or fail for each check, a few seconds</span>
+./target/release/nsim studio        <span class="c"># the GPU studio, starting with the race car</span>
+./target/release/nsim run cylinder  <span class="c"># about a minute on an M4 Mac mini</span></pre>
+  <div class="cmds">
+    <div><code class="mono">nsim studio</code><p>Steer the flow on the GPU, draw walls and measure each term live.</p></div>
+    <div><code class="mono">nsim run</code><p>Batch on the CPU: images, video, sound and force histories.</p></div>
+    <div><code class="mono">nsim validate</code><p>Exact and benchmark checks, the same ones CI runs.</p></div>
+    <div><code class="mono">nsim study</code><p>Grid-convergence studies with the observed order.</p></div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <span>navier-stokes · MIT or Apache-2.0 · by <a href="https://rakshak.dev">Rakshak D S</a></span>
+  <span><a href="https://github.com/rak1337/navier-stokes">GitHub</a> · <a href="https://github.com/rak1337/navier-stokes/blob/main/docs/theory.md">Theory</a> · <a href="https://github.com/rak1337/navier-stokes/blob/main/docs/verification.md">Verification</a> · <a href="https://github.com/rak1337/navier-stokes/blob/main/CHANGELOG.md">Changelog</a></span>
+</footer>
+
+<script>
+  // Sound toggle for the race-car film
+  const v = document.getElementById('film'), b = document.getElementById('sound');
+  b.addEventListener('click', () => { v.muted = !v.muted; if (!v.muted) v.play(); b.textContent = v.muted ? 'Sound on' : 'Sound off'; b.setAttribute('aria-pressed', String(!v.muted)); });
+
+  // Reveal on scroll
+  const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { threshold: .12 });
+  document.querySelectorAll('.reveal').forEach(el => io.observe(el));
+
+  // Log-log charts drawn from the verification data
+  const NS = 'http://www.w3.org/2000/svg';
+  function el(tag, attrs, parent) { const n = document.createElementNS(NS, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); parent.appendChild(n); return n; }
+  function chart(id, series, xs, ys, xlab, ylab, extra) {
+    const s = document.getElementById(id), L = 52, R = 440, T = 14, B = 238;
+    const lx = x => L + (Math.log10(x) - Math.log10(xs[0])) / (Math.log10(xs[1]) - Math.log10(xs[0])) * (R - L);
+    const ly = y => B - (Math.log10(y) - Math.log10(ys[0])) / (Math.log10(ys[1]) - Math.log10(ys[0])) * (B - T);
+    for (let e = Math.ceil(Math.log10(ys[0])); e <= Math.floor(Math.log10(ys[1])); e++) {
+      el('line', { x1: L, x2: R, y1: ly(10 ** e), y2: ly(10 ** e), stroke: 'rgba(239,233,220,.08)' }, s);
+      el('text', { x: L - 8, y: ly(10 ** e) + 4, 'text-anchor': 'end' }, s).textContent = '1e' + e;
+    }
+    (extra.xt || []).forEach(x => { el('text', { x: lx(x), y: B + 18, 'text-anchor': 'middle' }, s).textContent = x; });
+    el('text', { x: (L + R) / 2, y: B + 38, 'text-anchor': 'middle' }, s).textContent = xlab;
+    el('text', { x: 12, y: (T + B) / 2, transform: `rotate(-90 12 ${(T + B) / 2})`, 'text-anchor': 'middle' }, s).textContent = ylab;
+    if (extra.ref) { const [x0, y0, x1, y1, t] = extra.ref; el('line', { x1: lx(x0), y1: ly(y0), x2: lx(x1), y2: ly(y1), stroke: 'rgba(239,233,220,.35)', 'stroke-dasharray': '4 5' }, s); el('text', { x: lx(x1) - 4, y: ly(y1) - 8, 'text-anchor': 'end' }, s).textContent = t; }
+    series.forEach(({ pts, color, name }) => {
+      el('polyline', { points: pts.map(([x, y]) => `${lx(x)},${ly(y)}`).join(' '), fill: 'none', stroke: color, 'stroke-width': 2.2 }, s);
+      pts.forEach(([x, y]) => el('circle', { cx: lx(x), cy: ly(y), r: 4, fill: '#07080a', stroke: color, 'stroke-width': 2 }, s));
+      const [x, y] = pts[pts.length - 1]; const t = el('text', { x: lx(x) + 8, y: ly(y) + 4 }, s); t.textContent = name; t.style.fill = color;
+    });
+  }
+  chart('c-tg', [{ name: 'nsim', color: '#e2b36a', pts: [[16, 2.215e-2], [32, 5.485e-3], [64, 1.371e-3], [128, 3.146e-4]] }],
+        [12, 200], [1e-4, 1e-1], 'grid size N', 'L2 error', { xt: [16, 32, 64, 128], ref: [16, 4.4e-2, 128, 6.9e-4, 'slope −2'] });
+  chart('c-st', [{ name: 'staircase', color: '#a49c8b', pts: [[10, .0717], [20, .0237], [40, .0108]] },
+                 { name: 'Bouzidi', color: '#6fd3c4', pts: [[10, .0453], [20, .0088], [40, .0010]] }],
+        [8, 60], [5e-4, 1e-1], 'cylinder diameter D (cells)', '|C_d error|', { xt: [10, 20, 40] });
+</script>
+</body>
+</html>

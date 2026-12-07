@@ -7,6 +7,8 @@
 **A 2D incompressible flow solver in Rust, checked against exact solutions and published
 benchmarks, with a GPU studio that shows the Navier–Stokes equations at work while the flow runs.**
 
+Website: **[navier-stokes.rakshak.dev](https://navier-stokes.rakshak.dev)**, with renders, the race-car film and the verification results.
+
 ![nsim run racecar: streamlines and vortices behind a top-down open-wheel car at Re 1500](docs/racecar.png)
 
 `navier-stokes` solves the incompressible Navier–Stokes equations with the lattice Boltzmann
