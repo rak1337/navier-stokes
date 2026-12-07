@@ -5,46 +5,76 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>navier-stokes — a verified flow solver in Rust</title>
 <meta name="description" content="A 2D incompressible flow solver (lattice Boltzmann, D2Q9) in Rust with a GPU studio, checked against exact solutions and published benchmarks.">
-<meta name="theme-color" content="#07080a">
+<meta name="theme-color" content="#f4f0e7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#11100e" media="(prefers-color-scheme: dark)">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script>
+// Appearance: auto (follows the system), light or dark. Remembered on this device; shared key with rakshak.dev's choice is per-site.
+(() => {
+  const mq = matchMedia('(prefers-color-scheme: dark)');
+  let pref = 'auto'; try { pref = localStorage.getItem('appearance') || 'auto'; } catch {}
+  const apply = () => {
+    document.documentElement.dataset.theme = pref === 'auto' ? (mq.matches ? 'dark' : 'light') : pref;
+    const b = document.getElementById('theme'); if (b) b.textContent = 'theme: ' + pref;
+    dispatchEvent(new Event('themechange'));
+  };
+  window.__cycleTheme = () => { pref = { auto: 'light', light: 'dark', dark: 'auto' }[pref]; try { localStorage.setItem('appearance', pref); } catch {} apply(); };
+  mq.addEventListener('change', () => pref === 'auto' && apply());
+  apply(); addEventListener('DOMContentLoaded', () => { document.getElementById('theme').onclick = window.__cycleTheme; apply(); });
+})();
+</script>
 <meta property="og:title" content="navier-stokes — a verified flow solver in Rust">
 <meta property="og:description" content="Lattice Boltzmann in Rust with a GPU studio. Second-order on Taylor–Green, Schäfer–Turek drag within 0.10%, and a new stability result for curved walls.">
 <meta property="og:image" content="https://navier-stokes.rakshak.dev/media/vortex-hero.jpg">
 <link rel="icon" href="/logo.svg" type="image/svg+xml">
 <script defer src="/update-notice.js"></script>
+<script defer src="/flow.js"></script>
 <style>
-  :root { --bg: #07080a; --ink: #efe9dc; --soft: #a49c8b; --dim: #6d675b; --gold: #e2b36a; --teal: #6fd3c4; --rose: #e48ab0; --line: rgba(239,233,220,.12); }
+  :root { --bg: #f4f0e7; --bg-rgb: 244,240,231; --card: #fbf9f4; --code: #ece7dc; --ink: #1d1b17; --soft: #6b6355; --dim: #9a9080; --gold: #9a4517; --teal: #2d7268; --rose: #a3466e; --line: rgba(29,27,23,.13); --grid: rgba(29,27,23,.08); --refl: rgba(29,27,23,.4);
+    --paper-rgb: 244,240,231; --flow: 29,27,23; --hot: 154,69,23; color-scheme: light; }
+  :root[data-theme="dark"] { --bg: #11100e; --bg-rgb: 17,16,14; --card: #191714; --code: #1b1916; --ink: #ece6d8; --soft: #948b7c; --dim: #6d675b; --gold: #e2905a; --teal: #6fd3c4; --rose: #e48ab0; --line: rgba(236,230,216,.12); --grid: rgba(236,230,216,.08); --refl: rgba(236,230,216,.35);
+    --paper-rgb: 17,16,14; --flow: 236,230,216; --hot: 226,144,90; color-scheme: dark; }
+  html { transition: background .4s, color .4s; }
   * { box-sizing: border-box; }
   html { background: var(--bg); color: var(--ink); scroll-behavior: smooth; }
-  body { margin: 0; font: 17px/1.6 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow-x: hidden; }
-  .serif { font-family: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif; }
-  .mono { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
-  a { color: var(--gold); text-decoration: none; }
-  a:hover { text-decoration: underline; }
+  body { margin: 0; font: 19px/1.6 Newsreader, Georgia, serif; overflow-x: hidden; -webkit-font-smoothing: antialiased; }
+  .serif { font-family: Newsreader, Georgia, serif; }
+  .mono { font-family: "IBM Plex Mono", ui-monospace, Menlo, monospace; }
+  a { color: var(--ink); text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
+  a:hover { color: var(--gold); text-decoration-color: var(--gold); }
   img, video { display: block; max-width: 100%; }
 
-  /* Hero */
-  .hero { position: relative; min-height: 100svh; display: grid; align-items: end; overflow: hidden; }
-  .hero .bg { position: absolute; inset: 0; background: url("/media/vortex-hero.jpg") center 70%/cover no-repeat; transform: scale(1.06); animation: drift 40s ease-in-out infinite alternate; }
-  .hero::after { content: ""; position: absolute; inset: 0; background: radial-gradient(120% 90% at 20% 100%, rgba(7,8,10,.96) 20%, rgba(7,8,10,.55) 60%, rgba(7,8,10,.2) 100%); }
-  @keyframes drift { to { transform: scale(1.12) translateX(-2.5%); } }
-  .hero .inner { position: relative; z-index: 1; padding: 0 6vw 9vh; max-width: 1200px; }
-  .kicker { letter-spacing: .28em; text-transform: uppercase; font-size: 12px; color: var(--gold); }
-  h1 { font-size: clamp(56px, 11vw, 150px); line-height: .9; margin: 18px 0 0; font-weight: 600; letter-spacing: -.02em; }
+  /* Hero: the same method as nsim, running live in the browser as ink on paper. */
+  .hero { position: relative; height: 100svh; min-height: 600px; overflow: hidden; border-bottom: 1px solid var(--line); }
+  .hero canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .hero canvas.flow { cursor: crosshair; touch-action: pan-y; }
+  .hero .still { position: absolute; inset: 0; background: url("/media/vortex-hero.jpg") center/cover; display: none; }
+  .hero::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 46%; background: linear-gradient(rgba(var(--bg-rgb),0), rgba(var(--bg-rgb),.8) 50%, rgba(var(--bg-rgb),.96)); pointer-events: none; z-index: 1; }
+  .bar { position: absolute; z-index: 2; top: 0; left: 0; right: 0; display: flex; justify-content: space-between; align-items: center; padding: 22px 6vw; font-size: 13px; color: var(--soft); background: linear-gradient(var(--bg), rgba(var(--bg-rgb),0)); }
+  .bar a { color: var(--soft); text-decoration: none; } .bar a:hover { color: var(--ink); }
+  .bar nav { display: flex; gap: 22px; align-items: center; }
+  .theme { font: inherit; background: none; border: 0; padding: 0; color: var(--soft); cursor: pointer; }
+  .theme:hover { color: var(--ink); }
+  .hero .inner { position: absolute; z-index: 2; left: 6vw; right: 6vw; bottom: 8vh; max-width: 900px; pointer-events: none; }
+  .hero .inner a { pointer-events: auto; }
+  .kicker { font-size: 13px; color: var(--soft); }
+  h1 { font-size: clamp(60px, 10vw, 140px); line-height: .9; margin: 14px 0 0; font-weight: 500; letter-spacing: -.02em; }
   h1 .dash { color: var(--gold); }
-  .tag { font-size: clamp(19px, 2.2vw, 26px); color: var(--ink); max-width: 760px; margin: 22px 0 0; opacity: .92; }
-  .eq { margin-top: 34px; font-size: clamp(18px, 2.4vw, 28px); color: var(--ink); opacity: .9; }
+  .tag { font-size: clamp(20px, 2vw, 26px); line-height: 1.4; color: var(--ink); max-width: 720px; margin: 20px 0 0; }
+  .eq { margin-top: 22px; font-size: clamp(17px, 2vw, 24px); color: var(--soft); }
+  .eq { overflow-x: auto; }
   .eq math { display: block; }
-  .eq .small { margin-top: 8px; font-size: .62em; color: var(--soft); }
-  .cta { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 36px; }
-  .btn { border: 1px solid var(--line); padding: 11px 18px; border-radius: 999px; color: var(--ink); background: rgba(239,233,220,.06); backdrop-filter: blur(6px); font-size: 15px; }
-  .btn.primary { background: var(--gold); color: #1a1408; border-color: var(--gold); font-weight: 600; }
-  .btn:hover { text-decoration: none; filter: brightness(1.1); }
-  .scroll { position: absolute; z-index: 1; right: 6vw; bottom: 9vh; writing-mode: vertical-rl; font-size: 12px; letter-spacing: .3em; color: var(--soft); }
+  .cta { display: flex; flex-wrap: wrap; gap: 22px; margin-top: 26px; font: 14px "IBM Plex Mono", monospace; }
+  .live { position: absolute; z-index: 2; right: 6vw; bottom: 8vh; text-align: right; font-size: 12px; line-height: 1.8; color: var(--soft); max-width: 340px; }
+  .live b { color: var(--ink); font-weight: 500; }
+  @media (max-width: 900px) { .live { display: none; } .bar nav a.x { display: none; } }
 
   /* Sections */
   section { padding: 120px 6vw; max-width: 1280px; margin: 0 auto; }
-  .label { font-size: 12px; letter-spacing: .28em; text-transform: uppercase; color: var(--gold); }
-  h2 { font-size: clamp(34px, 5vw, 64px); line-height: 1.02; margin: 14px 0 22px; font-weight: 600; letter-spacing: -.01em; }
+  .label { font-size: 13px; color: var(--soft); }
+  h2 { font-size: clamp(34px, 5vw, 64px); line-height: 1.02; margin: 14px 0 22px; font-weight: 500; letter-spacing: -.01em; }
   .lede { font-size: 20px; color: var(--soft); max-width: 760px; }
   .grid2 { display: grid; grid-template-columns: 1.1fr .9fr; gap: 56px; align-items: center; }
 
@@ -53,16 +83,16 @@
   .numbers b { display: block; font-size: clamp(30px, 4vw, 48px); line-height: 1; color: var(--ink); font-weight: 600; }
   .numbers span { display: block; margin-top: 10px; color: var(--soft); font-size: 14px; }
 
-  .film { position: relative; border-radius: 16px; overflow: hidden; border: 1px solid var(--line); background: #000; }
+  .film { position: relative; border-radius: 16px; overflow: hidden; border: 1px solid var(--line); background: var(--card); }
   .film video { width: 100%; height: auto; }
-  .film button { position: absolute; right: 14px; bottom: 14px; border: 1px solid var(--line); background: rgba(7,8,10,.7); color: var(--ink); border-radius: 999px; padding: 8px 14px; font: inherit; font-size: 14px; cursor: pointer; }
+  .film button { position: absolute; right: 14px; bottom: 14px; border: 1px solid var(--line); background: rgba(var(--bg-rgb),.8); color: var(--ink); border-radius: 999px; padding: 8px 14px; font: inherit; font-size: 14px; cursor: pointer; }
 
   /* Gallery */
   .gallery { display: grid; grid-template-columns: repeat(6, 1fr); grid-auto-rows: 120px; gap: 14px; margin-top: 44px; }
-  .gallery figure { margin: 0; position: relative; border-radius: 14px; overflow: hidden; border: 1px solid var(--line); background: #000; }
+  .gallery figure { margin: 0; position: relative; border-radius: 14px; overflow: hidden; border: 1px solid var(--line); background: var(--card); }
   .gallery img { width: 100%; height: 100%; object-fit: cover; transition: transform 1.2s cubic-bezier(.2,.7,.2,1); }
   .gallery figure:hover img { transform: scale(1.04); }
-  .gallery figcaption { position: absolute; left: 0; right: 0; bottom: 0; padding: 30px 16px 12px; background: linear-gradient(transparent, rgba(7,8,10,.85)); font-size: 14px; color: var(--ink); }
+  .gallery figcaption { position: absolute; left: 0; right: 0; bottom: 0; padding: 30px 16px 12px; background: linear-gradient(transparent, rgba(17,16,14,.82)); font-size: 14px; color: var(--ink); }
   .gallery figcaption small { display: block; color: var(--soft); font-size: 12px; }
   .g-kh { grid-column: span 3; grid-row: span 4; }
   .g-race { grid-column: span 3; grid-row: span 4; }
@@ -72,7 +102,7 @@
 
   /* Verification */
   .charts { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; margin-top: 44px; }
-  .chart { border: 1px solid var(--line); border-radius: 16px; padding: 22px 22px 16px; background: linear-gradient(180deg, rgba(239,233,220,.03), transparent); }
+  .chart { border: 1px solid var(--line); border-radius: 16px; padding: 22px 22px 16px; background: var(--card); }
   .chart h3 { margin: 0; font-size: 18px; font-weight: 600; }
   .chart p { margin: 6px 0 12px; color: var(--soft); font-size: 14px; }
   .chart svg { width: 100%; height: auto; overflow: visible; }
@@ -90,7 +120,7 @@
   .steps div { border-top: 1px solid var(--line); padding-top: 16px; color: var(--soft); font-size: 15px; }
   .steps b { display: block; color: var(--ink); font-size: 17px; margin-bottom: 6px; }
 
-  pre { background: #0d0f12; border: 1px solid var(--line); border-radius: 14px; padding: 22px; overflow-x: auto; font-size: 14px; line-height: 1.7; color: var(--ink); }
+  pre { background: var(--code); border: 1px solid var(--line); border-radius: 14px; padding: 22px; overflow-x: auto; font-size: 14px; line-height: 1.7; color: var(--ink); }
   pre .c { color: var(--dim); }
   .cmds { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-top: 30px; }
   .cmds div { border: 1px solid var(--line); border-radius: 14px; padding: 18px; }
@@ -117,23 +147,20 @@
 </head>
 <body>
 
-<header class="hero">
-  <div class="bg" aria-hidden="true"></div>
+<header class="hero" id="top">
+  <canvas class="flow" aria-label="A live lattice Boltzmann simulation: ink lines flow past a cylinder that follows the cursor"></canvas>
+  <div class="still" aria-hidden="true"></div>
+  <div class="bar mono"><a href="https://rakshak.dev">← rakshak.dev</a><nav><a class="x" href="#verification">evidence</a><a class="x" href="#research">research</a><a class="x" href="#run">run it</a><a href="https://github.com/rak1337/navier-stokes">github</a><button class="theme" id="theme" type="button" aria-label="Appearance">theme: auto</button></nav></div>
   <div class="inner">
-    <div class="kicker mono">Rust · lattice Boltzmann · GPU · verified</div>
+    <div class="kicker mono">Rust · lattice Boltzmann · GPU</div>
     <h1 class="serif">navier<span class="dash">–</span>stokes</h1>
-    <p class="tag">A two-dimensional incompressible flow solver that shows its work. Every result is checked against an exact solution or a published benchmark, and the studio draws each term of the equations while the flow runs.</p>
+    <p class="tag">A two-dimensional flow solver in Rust, with a GPU studio you can steer. Taking it past the textbook cases turned up an instability in a standard rule for curved walls, and a proof of when the fix holds.</p>
     <div class="eq serif" aria-label="The incompressible Navier–Stokes equations">
       <math display="block"><mrow><mfrac><mrow><mo>∂</mo><mi mathvariant="bold">u</mi></mrow><mrow><mo>∂</mo><mi>t</mi></mrow></mfrac><mo>+</mo><mo>(</mo><mi mathvariant="bold">u</mi><mo>·</mo><mo>∇</mo><mo>)</mo><mi mathvariant="bold">u</mi><mo>=</mo><mo>−</mo><mfrac><mn>1</mn><mi>ρ</mi></mfrac><mo>∇</mo><mi>p</mi><mo>+</mo><mi>ν</mi><msup><mo>∇</mo><mn>2</mn></msup><mi mathvariant="bold">u</mi><mo>,</mo><mspace width="1em"/><mo>∇</mo><mo>·</mo><mi mathvariant="bold">u</mi><mo>=</mo><mn>0</mn></mrow></math>
-      <div class="small mono">Above: a vortex street behind a cylinder at Re 150, computed and rendered by nsim.</div>
     </div>
-    <div class="cta">
-      <a class="btn primary" href="https://github.com/rak1337/navier-stokes">Source on GitHub</a>
-      <a class="btn" href="#verification">See the evidence</a>
-      <a class="btn" href="#run">Run it</a>
-    </div>
+    <div class="cta"><a href="https://github.com/rak1337/navier-stokes">Source on GitHub →</a><a href="#verification">The evidence →</a><a href="#run">Run it →</a></div>
   </div>
-  <div class="scroll mono" aria-hidden="true">scroll</div>
+  <div class="live mono"><div><b>Live</b>: the same method, in your browser</div><div>flow past a cylinder, Re <span data-re>—</span></div><div>move your cursor and it follows</div></div>
 </header>
 
 <main>
@@ -249,30 +276,37 @@ cargo build --release
 
   // Log-log charts drawn from the verification data
   const NS = 'http://www.w3.org/2000/svg';
-  function el(tag, attrs, parent) { const n = document.createElementNS(NS, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); parent.appendChild(n); return n; }
+  function el(tag, attrs, parent) { const n = document.createElementNS(NS, tag); for (const k in attrs) { const v = String(attrs[k]); if (v.startsWith('var(')) n.style[k] = v; else n.setAttribute(k, v); } parent.appendChild(n); return n; }
   function chart(id, series, xs, ys, xlab, ylab, extra) {
     const s = document.getElementById(id), L = 52, R = 440, T = 14, B = 238;
     const lx = x => L + (Math.log10(x) - Math.log10(xs[0])) / (Math.log10(xs[1]) - Math.log10(xs[0])) * (R - L);
     const ly = y => B - (Math.log10(y) - Math.log10(ys[0])) / (Math.log10(ys[1]) - Math.log10(ys[0])) * (B - T);
     for (let e = Math.ceil(Math.log10(ys[0])); e <= Math.floor(Math.log10(ys[1])); e++) {
-      el('line', { x1: L, x2: R, y1: ly(10 ** e), y2: ly(10 ** e), stroke: 'rgba(239,233,220,.08)' }, s);
+      el('line', { x1: L, x2: R, y1: ly(10 ** e), y2: ly(10 ** e), stroke: 'var(--grid)' }, s);
       el('text', { x: L - 8, y: ly(10 ** e) + 4, 'text-anchor': 'end' }, s).textContent = '1e' + e;
     }
     (extra.xt || []).forEach(x => { el('text', { x: lx(x), y: B + 18, 'text-anchor': 'middle' }, s).textContent = x; });
     el('text', { x: (L + R) / 2, y: B + 38, 'text-anchor': 'middle' }, s).textContent = xlab;
     el('text', { x: 12, y: (T + B) / 2, transform: `rotate(-90 12 ${(T + B) / 2})`, 'text-anchor': 'middle' }, s).textContent = ylab;
-    if (extra.ref) { const [x0, y0, x1, y1, t] = extra.ref; el('line', { x1: lx(x0), y1: ly(y0), x2: lx(x1), y2: ly(y1), stroke: 'rgba(239,233,220,.35)', 'stroke-dasharray': '4 5' }, s); el('text', { x: lx(x1) - 4, y: ly(y1) - 8, 'text-anchor': 'end' }, s).textContent = t; }
+    if (extra.ref) { const [x0, y0, x1, y1, t] = extra.ref; el('line', { x1: lx(x0), y1: ly(y0), x2: lx(x1), y2: ly(y1), stroke: 'var(--refl)', 'stroke-dasharray': '4 5' }, s); el('text', { x: lx(x1) - 4, y: ly(y1) - 8, 'text-anchor': 'end' }, s).textContent = t; }
     series.forEach(({ pts, color, name }) => {
       el('polyline', { points: pts.map(([x, y]) => `${lx(x)},${ly(y)}`).join(' '), fill: 'none', stroke: color, 'stroke-width': 2.2 }, s);
-      pts.forEach(([x, y]) => el('circle', { cx: lx(x), cy: ly(y), r: 4, fill: '#07080a', stroke: color, 'stroke-width': 2 }, s));
+      pts.forEach(([x, y]) => el('circle', { cx: lx(x), cy: ly(y), r: 4, fill: 'var(--bg)', stroke: color, 'stroke-width': 2 }, s));
       const [x, y] = pts[pts.length - 1]; const t = el('text', { x: lx(x) + 8, y: ly(y) + 4 }, s); t.textContent = name; t.style.fill = color;
     });
   }
-  chart('c-tg', [{ name: 'nsim', color: '#e2b36a', pts: [[16, 2.215e-2], [32, 5.485e-3], [64, 1.371e-3], [128, 3.146e-4]] }],
+  chart('c-tg', [{ name: 'nsim', color: 'var(--gold)', pts: [[16, 2.215e-2], [32, 5.485e-3], [64, 1.371e-3], [128, 3.146e-4]] }],
         [12, 200], [1e-4, 1e-1], 'grid size N', 'L2 error', { xt: [16, 32, 64, 128], ref: [16, 4.4e-2, 128, 6.9e-4, 'slope −2'] });
-  chart('c-st', [{ name: 'staircase', color: '#a49c8b', pts: [[10, .0717], [20, .0237], [40, .0108]] },
-                 { name: 'Bouzidi', color: '#6fd3c4', pts: [[10, .0453], [20, .0088], [40, .0010]] }],
+  chart('c-st', [{ name: 'staircase', color: 'var(--soft)', pts: [[10, .0717], [20, .0237], [40, .0108]] },
+                 { name: 'Bouzidi', color: 'var(--teal)', pts: [[10, .0453], [20, .0088], [40, .0010]] }],
         [8, 60], [5e-4, 1e-1], 'cylinder diameter D (cells)', '|C_d error|', { xt: [10, 20, 40] });
+
+  // Hero flow (flow.js). Without WebGL2 float targets, show the nsim render instead.
+  addEventListener('load', () => {
+    const hero = document.getElementById('top');
+    let ok = false; try { ok = gpuTunnel(hero, { cylinder: true, re: 110, gap: 11 }); } catch (e) { console.warn(e); }
+    if (!ok) hero.querySelector('.still').style.display = 'block';
+  });
 </script>
 </body>
 </html>
