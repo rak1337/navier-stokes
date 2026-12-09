@@ -5,12 +5,15 @@ use navier_stokes::gpu::flow::{Flow, Kernels, Readout};
 use navier_stokes::scenarios::{build, Params};
 
 fn compare(name: &str, nx: usize, ny: usize, steps: usize, frame: usize) {
+    let p = Params { nx: Some(nx), ny: Some(ny), ..Default::default() };
+    compare_sim(name, build(name, &p).unwrap(), steps, frame);
+}
+
+fn compare_sim(name: &str, mut sim: navier_stokes::sim::Sim, steps: usize, frame: usize) {
     let Some((device, queue)) = navier_stokes::gpu::headless() else {
         eprintln!("no GPU adapter: skipping {name}");
         return;
     };
-    let p = Params { nx: Some(nx), ny: Some(ny), ..Default::default() };
-    let mut sim = build(name, &p).unwrap();
     let k = Kernels::new(&device);
     let mut gpu = Flow::new(k, &device, &queue, &sim);
     let mut samples = Vec::new();
@@ -111,6 +114,31 @@ fn gpu_racecar_les() {
 #[test]
 fn gpu_ground_effect_rolling_road() {
     compare("ground-effect", 300, 75, 200, 40);
+}
+
+/// The Schäfer–Turek 2D-2 channel at D = 10: parabolic inlet with local density, sponge, and a
+/// cylinder with interpolated walls, for each rule the GPU kernel has.
+fn schafer_turek(walls: navier_stokes::benchmark::Walls) {
+    use navier_stokes::benchmark::{setup, Case};
+    let c = Case { d: 10, re: 100.0, u_mean: 0.06, walls, collision: navier_stokes::lbm::Collision::Regularized };
+    let sim = setup(&c);
+    assert!(sim.lbm.curved_walls().and_then(|w| w.gpu_rule()).is_some(), "{} has no GPU rule", walls.name());
+    compare_sim(&format!("2d2-{}", walls.name()), sim, 400, 50);
+}
+
+#[test]
+fn gpu_curved_bouzidi() {
+    schafer_turek(navier_stokes::benchmark::Walls::Bouzidi);
+}
+
+#[test]
+fn gpu_curved_cli() {
+    schafer_turek(navier_stokes::benchmark::Walls::Cli);
+}
+
+#[test]
+fn gpu_curved_cli_damped() {
+    schafer_turek(navier_stokes::benchmark::Walls::CliDamped);
 }
 
 /// Render a few scenarios on the GPU into `out/gpu_<name>.png` to look at the picture.

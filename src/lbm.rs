@@ -308,6 +308,25 @@ impl WallLinks {
         self.slot.get(&(idx as u32)).map(|&k| (k as usize, self.q[k as usize][i]))
     }
 
+    /// The rule as the GPU kernel numbers it (1 Bouzidi, 2 CLI, 3 damped CLI), or `None` when
+    /// the GPU cannot reproduce it: the MGULI/MGDLI family, a lagged neighbour term, a moving
+    /// curved wall, or study overrides of the damped-CLI lag.
+    pub fn gpu_rule(&self) -> Option<u32> {
+        if self.nb_lag != 0.0 || !self.uw.is_empty() {
+            return None;
+        }
+        match self.scheme {
+            WallScheme::Bouzidi => Some(1),
+            WallScheme::Cli if self.lag == 0.0 => Some(2),
+            WallScheme::CliDamped
+                if (self.lag, self.lag_slope, self.lag_top, self.lag_visc) == (0.25, 2.0, 1.0, 8.0) =>
+            {
+                Some(3)
+            }
+            _ => None,
+        }
+    }
+
     /// Number of fluid cells that touch the wall.
     pub fn cells(&self) -> usize {
         self.q.len()

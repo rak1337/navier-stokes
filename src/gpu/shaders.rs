@@ -55,6 +55,12 @@ struct Step {
 @group(0) @binding(5) var<storage, read_write> mac: array<vec4<f32>>;
 @group(0) @binding(6) var<storage, read> ink: array<vec4<f32>>;
 @group(0) @binding(7) var<storage, read_write> force: array<atomic<i32>>;
+// Curved walls: the wall distance q of link i (1..8) at cell idx is wq[(i - 1) * n + idx], 0 on
+// links that are not cut. Used when p.p0 (the wall rule) is not 0.
+@group(0) @binding(8) var<storage, read> wq: array<f32>;
+// Inlet profile along each edge: prof[k] multiplies the inlet velocity at row (left/right) or
+// column (top/bottom) k. All ones without a profile.
+@group(0) @binding(9) var<storage, read> prof: array<f32>;
 
 var<workgroup> wfx: atomic<i32>;
 var<workgroup> wfy: atomic<i32>;
@@ -103,7 +109,9 @@ fn edge(i: u32, opp: u32, x: i32, y: i32, sx: i32, sy: i32, idx: u32) -> f32 {
             rho = 0.0;
             for (var k = 0u; k < 9u; k++) { rho += fin[k * n + idx]; }
         }
-        return feq_d(i, rho, bu.x, bu.y);
+        var k = prof[u32(clamp(sy, 0, ny - 1))];
+        if (oy) { k = prof[u32(clamp(sx, 0, nx - 1))]; }
+        return feq_d(i, rho, k * bu.x, k * bu.y);
     }
     if (b == 4u) {
         var s = u32(clamp(sy, 0, ny - 1) * nx + clamp(sx, 0, nx - 1));
@@ -132,6 +140,42 @@ fn edge(i: u32, opp: u32, x: i32, y: i32, sx: i32, sy: i32, idx: u32) -> f32 {
     let s = u32(cy * nx + cx);
     if (is_solid(s)) { return own; }
     return fin[j * n + s];
+}
+
+// Population i arriving at fluid cell idx over a cut link, as `Ctx::curved_rule` in lbm.rs:
+// p.p0 = 1 Bouzidi, 2 CLI, 3 damped CLI (lag min(1/4, 2q, 1 - q), and for q > 1/2 at most
+// 8(tau - 1/2)/(2q - 1)). `own` is the halfway value f*_opp(x_f). The damped rule reads the
+// previous step's f*_opp(x_f) from `fout`, which still holds the previous step's input: this
+// cell is the only one that writes that slot, and it does so after this read.
+fn curved(i: u32, opp: u32, x: i32, y: i32, idx: u32, own: f32) -> f32 {
+    let n = p.n;
+    let q = wq[(i - 1u) * n + idx];
+    if (q <= 0.0) { return own; }
+    let rule = p.p0;
+    let fi = fin[i * n + idx];
+    if (q >= 0.5 && rule == 1u) {
+        let a = 0.5 / q;
+        return a * own + (1.0 - a) * fi;
+    }
+    let nx = i32(p.nx);
+    let ny = i32(p.ny);
+    var fx = x + i32(CX[i]);
+    var fy = y + i32(CY[i]);
+    if ((p.flags & 1u) != 0u) { fx = (fx + nx) % nx; }
+    if ((p.flags & 2u) != 0u) { fy = (fy + ny) % ny; }
+    if (fx < 0 || fy < 0 || fx >= nx || fy >= ny) { return own; }
+    let s = u32(fy * nx + fx);
+    if (is_solid(s)) { return own; }
+    let nb = fin[opp * n + s];
+    if (rule == 1u) { return 2.0 * q * own + (1.0 - 2.0 * q) * nb; }
+    let k = (1.0 - 2.0 * q) / (1.0 + 2.0 * q);
+    var v = own + k * (nb - fi);
+    if (rule == 3u) {
+        var b = min(0.25, min(2.0 * q, 1.0 - q));
+        if (q > 0.5) { b = min(b, 8.0 * (p.tau - 0.5) / (2.0 * q - 1.0)); }
+        v += b * (fout[opp * n + idx] - own);
+    }
+    return v;
 }
 "#;
 
@@ -173,7 +217,7 @@ pub fn lbm() -> String {
         }
         s.push_str("        if (sx >= 0 && sx < nx && sy >= 0 && sy < ny) {\n");
         s.push_str("            let sc = u32(sy * nx + sx);\n");
-        let _ = writeln!(s, "            if (is_solid(sc)) {{ f{i} = fin[{o}u * n + idx]; hit |= {}u; }} else {{ f{i} = fin[{i}u * n + sc]; }}", 1u32 << i);
+        let _ = writeln!(s, "            if (is_solid(sc)) {{ f{i} = fin[{o}u * n + idx]; if (p.p0 != 0u) {{ f{i} = curved({i}u, {o}u, xi, yi, idx, f{i}); }} hit |= {}u; }} else {{ f{i} = fin[{i}u * n + sc]; }}", 1u32 << i);
         s.push_str("        } else {\n");
         let _ = writeln!(s, "            f{i} = edge({i}u, {o}u, xi, yi, sx, sy, idx);");
         s.push_str("        }\n    }\n");
@@ -259,8 +303,9 @@ pub fn lbm() -> String {
     for i in 1..Q {
         let _ = writeln!(
             s,
-            "        if ((hit & {}u) != 0u) {{ acc -= 2.0 * f{i} * vec2<f32>({}.0, {}.0); }}",
+            "        if ((hit & {}u) != 0u) {{ acc -= (fin[{}u * n + idx] + f{i}) * vec2<f32>({}.0, {}.0); }}",
             1u32 << i,
+            OPP[i],
             CX[i],
             CY[i]
         );

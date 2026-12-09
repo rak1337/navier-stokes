@@ -463,8 +463,10 @@ That is the 32-bit round-off floor. Build with `--no-default-features --features
 - **Regularized collision next to a moving wall.** At τ close to ½ the default regularized
   collision is unstable beside an edge wall moving at U and leaves reverse flow over it. BGK and
   TRT are not affected, and `ground-effect` uses BGK. The cause is not yet found.
-- **Curved walls on the CPU only.** The GPU solver, and so the studio, uses staircase walls and
-  uniform inlets. The benchmark numbers come from the CPU solver.
+- **Curved walls are not used by the scenarios.** The GPU solver has Bouzidi, CLI and damped CLI
+  walls and shaped inlets, checked step for step against the CPU solver on the 2D-2 channel, but
+  the scenarios build staircase bodies, so the studio shows staircase walls. The MGULI/MGDLI
+  rules, moving curved walls and TRT are CPU only. The benchmark numbers come from the CPU solver.
 - **Low Mach, incompressible.** No shocks and no compressible aerodynamics.
 - **One uniform grid.** No local refinement, so thin boundary layers at high Re are
   under-resolved.
@@ -475,7 +477,7 @@ That is the 32-bit round-off floor. Build with `--no-default-features --features
 - 3D D3Q19 with the same regularized LES collision
 - Grid refinement near bodies
 - A two-relaxation-time (TRT) collision
-- Bouzidi walls and profile inlets in the GPU solver
+- Curved (Bouzidi or CLI) bodies in the scenarios and the studio
 - Moving and rotating bodies (wheels, rotors, flapping wings)
 - A multiphase model (Shan–Chen) for droplets and free surfaces
 

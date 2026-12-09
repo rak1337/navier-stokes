@@ -2,6 +2,15 @@
 
 All notable changes to this project. Versions follow [Semantic Versioning](https://semver.org).
 
+## Unreleased
+
+### Added
+
+- **Curved walls and shaped inlets on the GPU.** The GPU kernel has Bouzidi, CLI and damped CLI
+  walls and the parabolic inlet profile. `tests/gpu.rs` checks each wall rule against the CPU
+  solver step for step on the 2D-2 channel at D = 10 (populations within 8e-7 after 400 steps).
+  The GPU kernel's speed did not change. The scenarios still build staircase bodies.
+
 ## 0.3.0 (2026-12-03)
 
 ### Added

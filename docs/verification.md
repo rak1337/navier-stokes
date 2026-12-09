@@ -382,7 +382,10 @@ scenario runs at 116 MLUPS (million lattice updates per second) on the CPU, medi
 had a median of 99 (96 to 100), and the two wrote identical `history.csv` files. Other programs were
 using one to three cores at the time. Separate five-run sets of the new version had medians from 107
 to 124, so compare versions only by alternating them. `examples/kernel_bench.rs` times the solver
-without rendering or output. The GPU solver runs 400–609 MLUPS on the same machine.
+without rendering or output. The GPU solver runs 400–609 MLUPS on the same machine. Adding the
+curved-wall rules to the GPU kernel did not change its speed on `cylinder` (staircase walls): nine
+alternating 40 000-step runs had medians of 830 MLUPS before (788 to 851) and 810 after (800 to
+846), measured with the `preview` test of `tests/gpu.rs`, which also draws the picture.
 
 ```bash
 nsim run cylinder --steps 20000 --warmup 0 --every 20000 -o out/bench
@@ -1385,8 +1388,10 @@ python3 annulus.py 16 0.8 0.5 1 2 4
   3–13-cell gaps cause it is not established.
 * The rotating-cylinder forces (§8.8) omit the moving wall's own momentum, so they compare
   rules with each other, not with a reference.
-* The GPU solver has staircase walls only, so the studio does not reproduce §4's Bouzidi
-  numbers. `tests/gpu.rs` checks it step for step against the CPU solver on staircase walls.
+* The GPU solver has Bouzidi, CLI and damped CLI walls and the shaped inlet, and
+  `tests/gpu.rs` checks each against the CPU solver step for step on the 2D-2 channel at D = 10
+  (populations within 8e-7 after 400 steps). It has no TRT, so §4's TRT runs are CPU only, and
+  the scenarios, and so the studio, still build staircase bodies.
 
 ## References
 
