@@ -1448,7 +1448,47 @@ SHOW=1 cargo run --release --no-default-features --features f64 --example moving
 cargo run --release --no-default-features --example collision_stability -- cylinder 1000 30000
 ```
 
-## 10. Open items
+## 10. Rayleigh–Bénard convection against Clever & Busse
+
+**Setup.** The `rayleigh-benard` scenario at Pr = 0.71 in a periodic box one roll pair wide, at
+the wavenumber α = 3.117 that Clever & Busse (1974) use: width 2π/α = 2.016 H. H = ny − 1 is the
+distance between the rows held at the plate temperatures. The free-fall velocity is 0.05.
+Nu = 1 + ⟨w T⟩ H/(κ ΔT), averaged over the last quarter of 300 free-fall times on 32 and 64 rows
+and 200 on 128 rows, sampled every 50 steps. **Reference:** Clever & Busse (1974), steady 2D
+rolls, as tabulated by Fei & Luo (2016, Table 3): Nu = 2.661 at Ra = 10⁴ and 4.245 at 5·10⁴.
+
+| Ra | rows | Nu | spread over the window | error |
+| ---: | ---: | ---: | ---: | ---: |
+| 10⁴ | 32 | 2.8480 | ±0.0002 | +7.0% |
+| 10⁴ | 64 | 2.7449 | ±0.0003 | +3.2% |
+| 10⁴ | 128 | 2.6950 | ±0.0006 | +1.3% |
+| 5·10⁴ | 32 | 4.6587 | ±0.0004 | +9.7% |
+| 5·10⁴ | 64 | 4.4046 | ±0.0008 | +3.8% |
+| 5·10⁴ | 128 | 4.2761 | ±0.010 | +0.7% |
+
+* **First order.** The differences between grids fall by 2.07 (Ra = 10⁴) and 1.98 (5·10⁴) per
+  doubling. Richardson extrapolation at the observed order gives 2.648 (−0.5%) and 4.145
+  (−2.4%). The 5·10⁴ run on 128 rows is not quite steady (±0.2%), so its extrapolation is the
+  weaker of the two. Shan (1996) also found an oscillatory state at Ra = 5·10⁴ when starting from
+  rest.
+* **Not the plate position.** The no-slip walls are halfway walls at y = −½ and ny − ½, while the
+  temperature is held on the centres of rows 0 and ny − 1, half a cell inside. Moving the no-slip
+  plane onto those centres (rows 0 and ny − 1 solid, interpolated walls with q = 1) was tried. It
+  still converged at first order (2.505 and 2.576 on 32 and 64 rows at Ra = 10⁴, now from
+  below), and Nu then oscillated by ±0.7%, so it was not kept. The first-order term is not
+  found. Candidates are the semi-Lagrangian temperature advection next to the plates and the
+  Nusselt average, which includes the two held rows.
+* The scenario's default (Ra = 10⁵, aspect 4) is time-dependent, and no published value for that
+  configuration was found. These two points check the coupled solver, not that run.
+
+```bash
+cargo run --release --no-default-features --example rb_clever_busse -- 1e4 32,64 300
+cargo run --release --no-default-features --example rb_clever_busse -- 1e4 128 200
+cargo run --release --no-default-features --example rb_clever_busse -- 5e4 32,64 300
+cargo run --release --no-default-features --example rb_clever_busse -- 5e4 128 200
+```
+
+## 11. Open items
 
 * Steady lift in 2D-1 converges at order 1.7 only. The reference lies inside its GCI of 3.6%, but
   a D = 80 grid would narrow that bar (§4.2).
@@ -1457,6 +1497,8 @@ cargo run --release --no-default-features --example collision_stability -- cylin
 * 2D-2 at D = 80 with TRT agrees with FEATFLOW's level 6 on the whole lift cycle (C_l,max to
   0.07%, C_l,min to 0.09%, midpoint to 1e-4) and is 0.14–0.41% above it in drag (§8.4). Nothing
   finer than D = 80 has been run, and FEATFLOW's own drag has not settled.
+* Rayleigh–Bénard converges to Clever & Busse at first order only (§10). The first-order term is
+  not found. Moving the no-slip plane onto the held temperature rows did not remove it.
 * The regularized collision's moving-wall mode is explained (§9), but there is no fix that costs
   nothing. Relaxing the xxyy ghost as BGK does removes it, at about 3% of CPU throughput.
 * The drag error model (§4.5) covers 2D-1 with damped CLI walls at Re = 20 only. Re enters only
@@ -1508,6 +1550,12 @@ cargo run --release --no-default-features --example collision_stability -- cylin
   (Re = 100), Q2/P1 levels 3–6.
   https://wwwold.mathematik.tu-dortmund.de/~featflow/en/benchmarks/cfdbenchmarking/flow/dfg_benchmark2_re100.html
   (level 6: C_d 3.1569–3.2200, C_l −1.0206–0.9859, St 0.30188; "mean" is (max + min)/2).
+* Clever, R. M. & Busse, F. H. (1974). Transition to time-dependent convection. *Journal of
+  Fluid Mechanics* 65, 625–645.
+* Fei, L. & Luo, K. H. (2016). Thermal cascaded lattice Boltzmann method. arXiv:1610.07114
+  (Table 3 lists Clever & Busse's Nu at Pr = 0.71).
+* Shan, X. (1996). Simulation of Rayleigh–Bénard convection using a lattice Boltzmann method.
+  arXiv:comp-gas/9612001.
 * Malaspinas, O. (2015). Increasing stability and accuracy of the lattice Boltzmann scheme:
   recursivity and regularization. arXiv:1505.06900.
 * Nabh (1998). *On high order methods for the stationary incompressible Navier–Stokes

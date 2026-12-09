@@ -205,7 +205,7 @@ Results with the default settings:
 | `racecar` (Re 1500, U 0.02, L = 205 cells, 10% blockage) | C_d = 1.00, C_l = −0.05 per car length, mean over the second half of a 9 L/U run. Peak speed 0.050 in lattice units (2.5 U, Mach 0.087). See the blockage study below. |
 | `ground-effect` (Re 3000, U 0.03, L = 300 cells, ride 0.05 L, rolling road) | Downforce C_L = 1.108, C_d = 0.438 per car length (L/D 2.53), mean over the second half of a 9 L/U run. Peak speed 0.057 in lattice units (1.90 U, Mach 0.099). See the rolling-versus-fixed study below. |
 | `airfoil` (2412, 8°, Re 6000) | C_l ≈ 0.55, C_d ≈ 0.15, mean over the second half. The lift has not settled in the default 16 chord flow-throughs, so these are indicative only. |
-| `rayleigh-benard` (Ra 10⁵, Pr 0.71, aspect 4) | Unsteady. Nu over the second half is 5.43 ± 0.33 at 128 rows and 5.48 ± 0.80 at 64 rows. Not yet checked against a reference for this configuration. |
+| `rayleigh-benard` (Ra 10⁵, Pr 0.71, aspect 4) | Unsteady. Nu over the second half is 5.43 ± 0.33 at 128 rows and 5.48 ± 0.80 at 64 rows. No published value for this configuration was found. Against Clever & Busse's steady rolls the solver is within 1.3% (Ra 10⁴) and 0.7% (5·10⁴) at 128 rows, converging at first order (docs/verification.md §10). |
 
 C_d and C_l are drag and lift divided by ½ρU²L. St = f·L/U is the shedding frequency. Nu is how
 much faster heat moves with convection than by conduction alone.

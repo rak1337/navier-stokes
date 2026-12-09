@@ -13,6 +13,8 @@ All notable changes to this project. Versions follow [Semantic Versioning](https
 - **`nsim run --collision`** picks the collision operator for any scenario.
 - **More 2D-2 output.** `nsim study cylinder-2d2` also prints C_d,min, C_l,min, the midpoints
   (max + min)/2 that FEATFLOW tabulates, and the time means over whole shedding periods.
+- **Rayleigh–Bénard against Clever & Busse (1974).** `examples/rb_clever_busse.rs` runs steady
+  rolls at Pr = 0.71 and wavenumber 3.117 (`docs/verification.md` §10).
 
 ### Fixed
 
