@@ -1359,7 +1359,78 @@ python3 checks.py oblique
 python3 annulus.py 16 0.8 0.5 1 2 4
 ```
 
-## 9. Open items
+## 9. The regularized collision beside a moving wall
+
+**The problem.** Plane Couette flow between a wall at rest and an edge wall sliding at
+U = 0.05 (64 × 32, periodic in x), started at the exact profile plus 1% noise. After 2000 steps,
+the largest deviation from the exact profile, over U:
+
+| ν | τ | BGK | regularized | TRT |
+| ---: | ---: | ---: | ---: | ---: |
+| 0.0005 | 0.5015 | 0.73 | 1.58 | 6.4e-3 |
+| 0.0015 | 0.5045 | 2.0e-3 | 1.63 | 2.8e-3 |
+| 0.003 | 0.509 | 1.2e-3 | 1.42 | 1.8e-3 |
+| 0.006 | 0.518 | 1.0e-3 | 1.10 | 1.2e-3 |
+| 0.02 | 0.56 | 5.5e-4 | 5.4e-4 | 5.6e-4 |
+
+**A linear mode.** Uniform flow at the wall speed between two edge walls sliding at U is an exact
+steady state of every collision, so its linearised step can be probed by power iteration
+(`examples/moving_wall_spectrum.rs`, 64-bit). With the regularized collision at ν = 0.0015 and
+U = 0.05 the least-damped mode grows by a factor 1.0352 per step; with BGK and TRT the factor is
+1.0000 (neutral: mass is conserved). The same flow in a periodic box with no walls is neutral
+with every collision. The mode is a checkerboard pinned to the walls: wavenumber π along the
+wall, alternating in sign from row to row, with density and both momentum components, decaying
+over about three rows into the fluid. It needs U ≠ 0 (factor 1.0000 with the walls at rest), and
+it grows faster as τ → ½ and as U rises:
+
+| U | τ − ½ below which it grows | growth per step at τ = 0.5045 |
+| ---: | --- | ---: |
+| 0.02 | between 0.0045 and 0.018 | 1.0095 |
+| 0.05 | about 0.03 (1.0003 at τ = 0.53, neutral at 0.54) | 1.0352 |
+| 0.1 | about 0.055 (1.0029 at τ = 0.55, neutral at 0.56) | 1.0749 |
+
+So the run is unsafe once τ − ½ < 0.6·U, roughly. `nsim run` warns in that case.
+
+**The cause: the xxyy ghost pinned to equilibrium.** On D2Q9 the populations have nine moments:
+density, momentum, the three second-order moments, the two third-order ghosts (xxy, xyy) and the
+fourth-order ghost (xxyy). BGK relaxes every non-equilibrium moment by 1 − 1/τ, close to −1 near
+τ = ½. The regularized collision keeps only the second-order part, so it resets both ghost
+families to their equilibrium every step, a relaxation rate of 1. Putting each family back with
+BGK's factor, in an experimental kernel (ν = 0.0015, U = 0.05):
+
+| what the third- and fourth-order ghosts do | growth per step |
+| --- | ---: |
+| both reset (the regularized collision) | 1.0352 |
+| third order relaxed as BGK, xxyy reset | 1.0356 |
+| xxyy relaxed as BGK, third order reset | 1.00002 |
+| both relaxed as BGK (that is BGK) | 1.00003 |
+
+Relaxing the xxyy ghost at a rate s₄ between 1 and 1/τ: the mode keeps growing until s₄ ≈ 1.95
+at τ = 0.5045 (1/τ = 1.982), and until s₄ ≈ 1.8 at τ = 0.518. The xxyy moment has to relax at
+nearly the BGK rate for the wall mode to stay neutral. TRT relaxes it at 1/τ as well, which is why
+TRT is unaffected even at Λ as small as the regularized collision's odd-moment Λ, (τ − ½)/2
+(factor 1.00002 at Λ = 0.00225). Two things that are *not* the cause: the density in the
+moving-wall term (the local density instead of 1 gives 1.0335), and the missing third-order
+part of f_neq that recursive regularization (Malaspinas 2015) rebuilds from Π and u (1.0352).
+
+**Why it was not changed.** The experimental kernel that combined recursive regularization with
+the xxyy ghost relaxed at 1/τ was neutral beside the moving walls from ν = 0.0015 up and matched
+BGK in the Couette run (1.8e-3 U at ν = 0.0015). It was not kept, for two reasons. It cost about
+3% of CPU throughput even when not selected (`kernel_bench`, five alternating runs: medians
+176–182 against 183–188 MLUPS; a build without it, 184–186). And it gave no stability gain over
+BGK or TRT elsewhere. Without LES, on the `cylinder` scenario at Re 1000 (960 × 240, τ = 0.507),
+BGK and TRT ran 30 000 steps while the regularized collision blew up by step 7000
+(`examples/collision_stability.rs`). Beside a moving wall near τ = ½, use BGK or TRT:
+`ground-effect` does, and `nsim run --collision` sets it for any scenario.
+
+```bash
+cargo run --release --no-default-features --example moving_wall_rbgk -- 0.0005,0.0015,0.003,0.006,0.02 2000
+cargo run --release --no-default-features --features f64 --example moving_wall_spectrum -- 0.0015 0.05 rbgk
+SHOW=1 cargo run --release --no-default-features --features f64 --example moving_wall_spectrum -- 0.0015 0.05 rbgk
+cargo run --release --no-default-features --example collision_stability -- cylinder 1000 30000
+```
+
+## 10. Open items
 
 * Steady lift in 2D-1 converges at order 1.7 only. The reference lies inside its GCI of 3.6%, but
   a D = 80 grid would narrow that bar (§4.2).
@@ -1369,6 +1440,8 @@ python3 annulus.py 16 0.8 0.5 1 2 4
   1.5% below the 1996 band but within 0.05% of the converged FEATFLOW finite-element value
   (0.9859–0.9860). Not yet compared: C_l,min (FEATFLOW −1.0206), the mean lift and the drag
   minimum, which the solver does not yet report.
+* The regularized collision's moving-wall mode is explained (§9), but there is no fix that costs
+  nothing. Relaxing the xxyy ghost as BGK does removes it, at about 3% of CPU throughput.
 * The drag error model (§4.5) covers 2D-1 with damped CLI walls at Re = 20 only. Re enters only
   through τ − ½ = 3ŪD/Re, so the coefficients should change with Re. The model is not fitted
   for Bouzidi walls, 2D-2 or lift.
@@ -1414,6 +1487,8 @@ python3 annulus.py 16 0.8 0.5 1 2 4
 * FEATFLOW group, TU Dortmund. DFG flow around cylinder benchmark 2D-1, laminar case (Re = 20).
   https://wwwold.mathematik.tu-dortmund.de/~featflow/en/benchmarks/cfdbenchmarking/flow/dfg_benchmark1_re20.html
   (reference values C_d = 5.57953523384, C_l = 0.010618948146, Δp = 0.11752016697).
+* Malaspinas, O. (2015). Increasing stability and accuracy of the lattice Boltzmann scheme:
+  recursivity and regularization. arXiv:1505.06900.
 * Nabh (1998). *On high order methods for the stationary incompressible Navier–Stokes
   equations.* Preprint 42/98, IWR, University of Heidelberg.
 * Lehmann, M., Krause, M. J., Amati, G., Sega, M., Harting, J. & Gekle, S. (2022). Accuracy and

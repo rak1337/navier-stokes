@@ -348,6 +348,19 @@ impl Sim {
         if l.tau < 0.51 && l.smagorinsky == 0.0 {
             v.push("warning    tau < 0.51 without LES is likely to blow up; add --les 0.15 or lower --re".into());
         }
+        // A wall-bound checkerboard mode grows with the regularized collision beside an edge wall
+        // sliding at U once τ − ½ falls below about 0.6 U (docs/verification.md §9).
+        let e = self.inlets();
+        let wall_u = [e.left, e.right, e.top, e.bottom]
+            .iter()
+            .filter_map(|b| match *b {
+                Boundary::MovingWall { ux, uy } => Some((ux * ux + uy * uy).sqrt()),
+                _ => None,
+            })
+            .fold(0.0 as Real, Real::max);
+        if l.collision == crate::lbm::Collision::Regularized && wall_u > 0.0 && l.tau - 0.5 < 0.6 * wall_u {
+            v.push("warning    the regularized collision is unstable beside a moving wall at this tau; use --collision bgk or trt".into());
+        }
         if self.mach() > 0.3 {
             v.push("warning    Mach > 0.3: compressibility errors grow; lower --u".into());
         }

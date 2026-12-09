@@ -112,6 +112,10 @@ struct RunArgs {
     /// Smagorinsky constant; 0 turns LES off.
     #[arg(long)]
     les: Option<f64>,
+    /// Collision operator: bgk, rbgk, trt (Λ = 3/16) or trt:<Λ>. Default: the scenario's own.
+    /// CPU only: the GPU studio runs rbgk or bgk.
+    #[arg(long)]
+    collision: Option<String>,
     /// Obstacle image for `custom` (dark pixels = solid).
     #[arg(long)]
     mask: Option<PathBuf>,
@@ -466,6 +470,9 @@ fn run(a: RunArgs) -> Result<(), String> {
         return studio(&a.scenario, &params);
     }
     let mut sim = scenarios::build(&a.scenario, &params)?;
+    if let Some(c) = &a.collision {
+        sim.lbm.collision = navier_stokes::lbm::Collision::parse(c)?;
+    }
     for line in sim.describe() {
         println!("{line}");
     }

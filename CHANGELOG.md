@@ -10,6 +10,21 @@ All notable changes to this project. Versions follow [Semantic Versioning](https
   walls and the parabolic inlet profile. `tests/gpu.rs` checks each wall rule against the CPU
   solver step for step on the 2D-2 channel at D = 10 (populations within 8e-7 after 400 steps).
   The GPU kernel's speed did not change. The scenarios still build staircase bodies.
+- **`nsim run --collision`** picks the collision operator for any scenario.
+
+### Fixed
+
+- **The moving-wall instability of the regularized collision is explained.** Resetting the
+  fourth-order (xxyy) ghost moment every step lets a checkerboard mode grow beside an edge wall
+  sliding at U once τ − ½ is below about 0.6 U (growth 1.035 per step at τ = 0.5045, U = 0.05).
+  Relaxing that moment as BGK does removes it. That fix was not kept: it cost about 3% of CPU
+  throughput even when not selected, and BGK and TRT already avoid the mode. `nsim run` now
+  warns in that range (`docs/verification.md` §9).
+
+### Changed
+
+- The README no longer says the regularized collision keeps low-τ runs stable. Without LES it
+  is not more stable than BGK or TRT: on `cylinder` at Re 1000 it blew up where they did not.
 
 ## 0.3.0 (2026-12-03)
 

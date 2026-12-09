@@ -362,9 +362,9 @@ Each run prints its Mach number and τ.
 - **Velocity.** Keep `u` at or below 0.05–0.1 (Mach 0.09–0.17). Compressibility error grows as
   Ma². Peaks near sharp edges can be several times U, so check the `max |u|` line; the summary
   warns above 0.15.
-- **Relaxation time.** τ = ½ + 3ν. τ close to ½ means high Re on a small grid. The regularized
-  collision and LES keep such runs stable, but structures smaller than a few cells are not
-  physical.
+- **Relaxation time.** τ = ½ + 3ν. τ close to ½ means high Re on a small grid. LES keeps such
+  runs stable, but structures smaller than a few cells are not physical. Without LES the
+  regularized collision is not more stable than BGK or TRT (docs/verification.md §9).
 - **Resolution.** Re_cell ≈ Re / (L in cells). Above about 10–20 the LES does the work and the
   result is a large-eddy simulation, not a DNS.
 - **Run time.** One flow-through of a body of length L takes L/U steps; wakes need several to
@@ -460,9 +460,12 @@ That is the 32-bit round-off floor. Build with `--no-default-features --features
   sidepod at an effective Re of a few thousand, set mostly by the LES, so its boundary layers are
   far thicker than on a real car. Its forces have not been checked against a reference. The
   wheels are drawn but not solid.
-- **Regularized collision next to a moving wall.** At τ close to ½ the default regularized
-  collision is unstable beside an edge wall moving at U and leaves reverse flow over it. BGK and
-  TRT are not affected, and `ground-effect` uses BGK. The cause is not yet found.
+- **Regularized collision next to a moving wall.** Once τ − ½ is below about 0.6 U, the default
+  regularized collision lets a checkerboard mode grow beside an edge wall sliding at U. It
+  resets the fourth-order (xxyy) ghost moment every step, and that is the cause: relaxing that
+  moment as BGK does removes the mode. BGK and TRT are not affected. `ground-effect` uses BGK,
+  `nsim run` warns, and `--collision bgk` or `trt` avoids it. See
+  [docs/verification.md](docs/verification.md) §9.
 - **Curved walls are not used by the scenarios.** The GPU solver has Bouzidi, CLI and damped CLI
   walls and shaped inlets, checked step for step against the CPU solver on the 2D-2 channel, but
   the scenarios build staircase bodies, so the studio shows staircase walls. The MGULI/MGDLI

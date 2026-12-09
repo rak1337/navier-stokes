@@ -254,6 +254,11 @@ $$
 where Π^neq = Σᵢ **c**ᵢ**c**ᵢ (fᵢ − fᵢ^eq) and **j**^neq = Σᵢ **c**ᵢ (fᵢ − fᵢ^eq). The
 post-collision state is fᵢ^eq + (1 − 1/τ) fᵢ^neq + (1 − 1/2τ) Sᵢ.
 
+On D2Q9 this resets the three ghost moments (xxy, xyy and xxyy) to equilibrium every step. That
+is not free: beside a wall sliding at U, with τ − ½ below about 0.6 U, pinning the xxyy ghost
+lets a checkerboard mode grow that BGK and TRT do not have
+([verification.md §9](verification.md#9-the-regularized-collision-beside-a-moving-wall)).
+
 Without a force **j**^neq is zero, and many texts drop it. **It is not zero with Guo forcing**
 (§4.2): the equilibrium uses the half-force velocity, so **j**^neq = −**F**/2. If the term is
 dropped, each step adds (3 − 1/τ)/2 of the force instead of all of it. The force is then right
