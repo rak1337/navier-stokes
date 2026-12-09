@@ -128,6 +128,11 @@ pub struct Outcome {
     /// Periodic case only: max C_d and C_l over the last periods, and St.
     pub cd_max: Option<f64>,
     pub cl_max: Option<f64>,
+    /// Periodic case only: min C_d and C_l, and their means over the measured window.
+    pub cd_min: Option<f64>,
+    pub cl_min: Option<f64>,
+    pub cd_mean: Option<f64>,
+    pub cl_mean: Option<f64>,
     pub st: Option<f64>,
     /// Steady case only: relative change of C_d over the last check interval.
     pub residual: Option<f64>,
@@ -296,6 +301,8 @@ pub fn run_periodic(c: &Case, warm_t: f64, measure_t: f64) -> Outcome {
     let total = warm + (measure_t * t_conv) as u64;
     let t0 = Instant::now();
     let (mut cd_max, mut cl_max) = (f64::MIN, f64::MIN);
+    let (mut cd_min, mut cl_min) = (f64::MAX, f64::MAX);
+    let mut drag = Vec::new();
     let mut lift = Vec::new();
     while s.lbm.time < total {
         s.lbm.step();
@@ -304,6 +311,9 @@ pub fn run_periodic(c: &Case, warm_t: f64, measure_t: f64) -> Outcome {
             let (cd, cl) = coefficients(&s);
             cd_max = cd_max.max(cd);
             cl_max = cl_max.max(cl);
+            cd_min = cd_min.min(cd);
+            cl_min = cl_min.min(cl);
+            drag.push(cd);
             lift.push(cl);
         }
     }
@@ -319,7 +329,21 @@ pub fn run_periodic(c: &Case, warm_t: f64, measure_t: f64) -> Outcome {
     }
     let st = crate::diagnostics::dominant_frequency(&lift).map(|f| f * t_conv);
     let (cd, cl) = coefficients(&s);
-    finish(c, &s, t0, cd, cl, Some(cd_max), Some(cl_max), st, None)
+    let mut o = finish(c, &s, t0, cd, cl, Some(cd_max), Some(cl_max), st, None);
+    // Means over whole shedding periods only, so a part period does not bias them: from the
+    // first to the last upward zero crossing of the lift about its mid-range.
+    let mid = 0.5 * (cl_max + cl_min);
+    let ups: Vec<usize> = (1..lift.len()).filter(|&k| lift[k - 1] < mid && lift[k] >= mid).collect();
+    if let (Some(&a), Some(&b)) = (ups.first(), ups.last()) {
+        if b > a {
+            let mean = |v: &[f64]| v[a..b].iter().sum::<f64>() / (b - a) as f64;
+            o.cd_mean = Some(mean(&drag));
+            o.cl_mean = Some(mean(&lift));
+        }
+    }
+    o.cd_min = Some(cd_min);
+    o.cl_min = Some(cl_min);
+    o
 }
 
 /// The inlet ramp from `Sim::step`, without the dye, tracer and history work.
@@ -364,6 +388,10 @@ fn finish(
         dp: pressure_drop(s, c),
         cd_max,
         cl_max,
+        cd_min: None,
+        cl_min: None,
+        cd_mean: None,
+        cl_mean: None,
         st,
         residual,
     }

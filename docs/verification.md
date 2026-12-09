@@ -709,6 +709,24 @@ of steps per period) hardly at all.
 * At D = 80 both rules' ripple is flat between the two halves of the window, and damped CLI's
   is 30% below Bouzidi's.
 
+**The rest of the cycle.** `nsim study cylinder-2d2` also reports C_d,min, C_l,min and the
+midpoints (max + min)/2, which is what FEATFLOW tabulates as the mean. TRT, Bouzidi walls, Ū as
+in the table above; FEATFLOW level 6 (k = 1/200) for reference:
+
+| D | C_d,min | C_l,min | (max + min)/2, C_d | (max + min)/2, C_l | time mean C_d | time mean C_l |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 20 | 3.2905 | −1.0500 | 3.3296 | −0.0181 | 3.3303 | −0.0189 |
+| 40 | 3.1782 | −1.0164 | 3.2125 | −0.0171 | 3.2122 | −0.0180 |
+| 80 | 3.1614 | −1.0197 | 3.1973 | −0.0172 | 3.1980 | −0.0180 |
+| FEATFLOW | 3.1569 | −1.0206 | 3.1884 | −0.0173 | | |
+
+At D = 80, C_l,min is within 0.09% of FEATFLOW and the lift midpoint within 1e-4. C_d,min is
+0.14% above and C_d,max 0.41% above (3.2332 against 3.2200). FEATFLOW's drag is still rising
+with the level (3.1958, 3.2122, 3.2200 on levels 4–6), so the drag gap is at least partly theirs.
+The time means are over whole periods (between the first and last upward crossings of the lift
+midline). They differ from the midpoints by about 1e-3, because the lift and drag cycles are not
+symmetric.
+
 These runs fix Re, so τ and the Mach number change together: the spread in C_d,max across τ at
 D = 20 (3.31–3.38) is the same for every wall rule and is not a test of the wall's
 τ-independence. §8.1 tests that.
@@ -1436,10 +1454,9 @@ cargo run --release --no-default-features --example collision_stability -- cylin
   a D = 80 grid would narrow that bar (§4.2).
 * In 32-bit floats the steady lift and the drag residual sit on a round-off floor (§4.2). Storing
   f_i − w_i would lower it.
-* Peak lift in 2D-2 settles at 0.985 with TRT (D = 40 to 80 moves it by +0.003, §8.4). That is
-  1.5% below the 1996 band but within 0.05% of the converged FEATFLOW finite-element value
-  (0.9859–0.9860). Not yet compared: C_l,min (FEATFLOW −1.0206), the mean lift and the drag
-  minimum, which the solver does not yet report.
+* 2D-2 at D = 80 with TRT agrees with FEATFLOW's level 6 on the whole lift cycle (C_l,max to
+  0.07%, C_l,min to 0.09%, midpoint to 1e-4) and is 0.14–0.41% above it in drag (§8.4). Nothing
+  finer than D = 80 has been run, and FEATFLOW's own drag has not settled.
 * The regularized collision's moving-wall mode is explained (§9), but there is no fix that costs
   nothing. Relaxing the xxyy ghost as BGK does removes it, at about 3% of CPU throughput.
 * The drag error model (§4.5) covers 2D-1 with damped CLI walls at Re = 20 only. Re enters only
@@ -1487,6 +1504,10 @@ cargo run --release --no-default-features --example collision_stability -- cylin
 * FEATFLOW group, TU Dortmund. DFG flow around cylinder benchmark 2D-1, laminar case (Re = 20).
   https://wwwold.mathematik.tu-dortmund.de/~featflow/en/benchmarks/cfdbenchmarking/flow/dfg_benchmark1_re20.html
   (reference values C_d = 5.57953523384, C_l = 0.010618948146, Δp = 0.11752016697).
+* FEATFLOW group, TU Dortmund. DFG flow around cylinder benchmark 2D-2, periodic case
+  (Re = 100), Q2/P1 levels 3–6.
+  https://wwwold.mathematik.tu-dortmund.de/~featflow/en/benchmarks/cfdbenchmarking/flow/dfg_benchmark2_re100.html
+  (level 6: C_d 3.1569–3.2200, C_l −1.0206–0.9859, St 0.30188; "mean" is (max + min)/2).
 * Malaspinas, O. (2015). Increasing stability and accuracy of the lattice Boltzmann scheme:
   recursivity and regularization. arXiv:1505.06900.
 * Nabh (1998). *On high order methods for the stationary incompressible Navier–Stokes

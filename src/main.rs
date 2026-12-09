@@ -286,11 +286,17 @@ fn study(a: StudyArgs) -> Result<(), String> {
                     let c = Case { d, re: 100.0, u_mean: u_mean(d), walls: w, collision };
                     let o = benchmark::run_periodic(&c, 60.0, 30.0);
                     println!(
-                        "2D-2 {:<9} D={:<3} C_d,max={:.4} C_l,max={:.4} St={:.4}  ({} steps, {:.0}s, {:.0} MLUPS)",
+                        "2D-2 {:<9} D={:<3} C_d,max={:.4} C_l,max={:.4} C_d,min={:.4} C_l,min={:.4} mid C_d={:.4} mid C_l={:.4} mean C_d={:.4} mean C_l={:.4} St={:.4}  ({} steps, {:.0}s, {:.0} MLUPS)",
                         w.name(),
                         d,
                         o.cd_max.unwrap_or(f64::NAN),
                         o.cl_max.unwrap_or(f64::NAN),
+                        o.cd_min.unwrap_or(f64::NAN),
+                        o.cl_min.unwrap_or(f64::NAN),
+                        0.5 * (o.cd_max.unwrap_or(f64::NAN) + o.cd_min.unwrap_or(f64::NAN)),
+                        0.5 * (o.cl_max.unwrap_or(f64::NAN) + o.cl_min.unwrap_or(f64::NAN)),
+                        o.cd_mean.unwrap_or(f64::NAN),
+                        o.cl_mean.unwrap_or(f64::NAN),
                         o.st.unwrap_or(f64::NAN),
                         o.steps,
                         o.seconds,

@@ -298,8 +298,9 @@ The last four rows are in `--full` only. The cylinder-wake reference sits above 
   64-bit floats. The 32-bit build stops improving near an error of 3·10⁻⁴, its round-off floor.
 - **Schäfer–Turek 2D-1** with curved (Bouzidi) walls, 64-bit: drag and pressure drop converge at
   order 2.2; the grid-converged drag is 5.573 against the reference 5.5795 (−0.11%).
-- **Open:** the peak lift at Re 100 is not yet monotone in the grid. See
-  [docs/verification.md](docs/verification.md).
+- **Schäfer–Turek 2D-2** (Re 100): with TRT the peak lift settles at 0.985 (D = 80), 1.5% below
+  the 1996 band but within 0.05% of the converged FEATFLOW finite-element value (0.9859). The
+  band, not the solver, is off. See [docs/verification.md](docs/verification.md) §4.4 and §8.4.
 
 ### Determinism and reproducibility
 
