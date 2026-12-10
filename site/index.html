@@ -169,7 +169,7 @@
     <div>
       <div class="label mono">What it is</div>
       <h2 class="serif">One binary. Four jobs.</h2>
-      <p class="lede"><code class="mono">nsim</code> solves the incompressible Navier–Stokes equations with the lattice Boltzmann method on a D2Q9 lattice, with BGK, regularised and TRT collision, Smagorinsky large-eddy simulation and curved (Bouzidi) walls. It is about 15,000 lines of Rust with WGSL kernels for the GPU.</p>
+      <p class="lede"><code class="mono">nsim</code> solves the incompressible Navier–Stokes equations with the lattice Boltzmann method on a D2Q9 lattice, with BGK, regularised and TRT collision, Smagorinsky large-eddy simulation and curved (Bouzidi and CLI) walls on the CPU and the GPU. It is about 16,000 lines of Rust with WGSL kernels for the GPU.</p>
       <p class="lede">The studio runs on the GPU and lets you steer the flow, draw walls into it and measure every term of the momentum equation live. Batch runs write PNG, GIF and MP4, a WAV sonification of the wake and a CSV of forces.</p>
     </div>
     <div class="film">
@@ -223,6 +223,15 @@
       <tr><td>Cylinder wake, Re 100</td><td>|St − 0.175|</td><td class="r mono">1.8e-3</td><td class="r mono">2e-2</td><td><span class="pass mono">PASS</span></td></tr>
       <tr><td>Schäfer–Turek 2D-1, D = 20</td><td>drag, pressure drop</td><td class="r mono">0.88%, 0.83%</td><td class="r mono">1.5%</td><td><span class="pass mono">PASS</span></td></tr>
       <tr><td>Schäfer–Turek 2D-2, D = 20</td><td>peak drag, peak lift, Strouhal</td><td class="r mono">2.7%, 1.5%, 6.5e-4</td><td class="r mono">4%, 3%, 5e-3</td><td><span class="pass mono">PASS</span></td></tr>
+    </tbody>
+  </table>
+  <p class="lede" style="margin-top:36px">Longer runs, against converged reference solutions rather than a pass mark:</p>
+  <table>
+    <thead><tr><th>Case</th><th>Metric</th><th class="r">Solver</th><th class="r">Reference</th></tr></thead>
+    <tbody>
+      <tr><td>Schäfer–Turek 2D-2, D = 80, TRT</td><td>lift, max and min</td><td class="r mono">0.985, −1.020</td><td class="r mono">0.986, −1.021 (FEATFLOW)</td></tr>
+      <tr><td>Rayleigh–Bénard rolls, Ra 10⁴</td><td>Nusselt number</td><td class="r mono">2.649</td><td class="r mono">2.661 (Clever &amp; Busse)</td></tr>
+      <tr><td>Rayleigh–Bénard rolls, Ra 5·10⁴</td><td>Nusselt number</td><td class="r mono">4.153</td><td class="r mono">4.245 (Clever &amp; Busse)</td></tr>
     </tbody>
   </table>
 </section>
