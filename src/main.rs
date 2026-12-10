@@ -113,7 +113,7 @@ struct RunArgs {
     #[arg(long)]
     les: Option<f64>,
     /// Collision operator: bgk, rbgk, trt (Λ = 3/16) or trt:<Λ>. Default: the scenario's own.
-    /// CPU only: the GPU studio runs rbgk or bgk.
+    /// The studio runs all three on the GPU.
     #[arg(long)]
     collision: Option<String>,
     /// Wall rule for the scenario's bodies: staircase (default), bouzidi, cli or cli-damped.
@@ -471,6 +471,7 @@ fn run(a: RunArgs) -> Result<(), String> {
         detail: a.detail,
         shape: a.shape.clone(),
         walls: a.walls.clone(),
+        collision: a.collision.clone(),
         size: a.size,
         seed: a.seed,
         road: a.road.as_deref().map(|r| if r == "fixed" { 0.0 } else { 1.0 }),
@@ -481,9 +482,6 @@ fn run(a: RunArgs) -> Result<(), String> {
         return studio(&a.scenario, &params);
     }
     let mut sim = scenarios::build(&a.scenario, &params)?;
-    if let Some(c) = &a.collision {
-        sim.lbm.collision = navier_stokes::lbm::Collision::parse(c)?;
-    }
     for line in sim.describe() {
         println!("{line}");
     }

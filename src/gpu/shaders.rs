@@ -24,6 +24,8 @@ pub mod flag {
     pub const FORCE: u32 = 64;
     /// Inlets take the density of the boundary cell instead of 1 (`Lbm::inlet_local_density`).
     pub const LOCAL_RHO: u32 = 128;
+    /// Two-relaxation-time collision; Λ is in `p1` as f32 bits.
+    pub const TRT: u32 = 256;
 }
 
 /// Bits of the per-cell flag word.
@@ -277,9 +279,18 @@ pub fn lbm() -> String {
     s.push_str("        t = 0.5 * (t0 + sqrt(t0 * t0 + 18.0 * 1.41421356 * p.cs2 * q * inv));\n    }\n");
     s.push_str("    let omega = 1.0 / t;\n    let forced = fx != 0.0 || fy != 0.0;\n    let pref = 1.0 - 0.5 * omega;\n    let keep = 1.0 - omega;\n");
     s.push_str("    let third = 1.0 / 3.0;\n    let fdu = fx * ux + fy * uy;\n");
+    // TRT, as in the CPU kernel: f± = (f_i ± f_ī)/2 relax with ω and ω⁻ = 1/(½ + Λ/(τ − ½)), and
+    // the Guo source splits the same way, its even part with ω and its odd part with ω⁻.
+    s.push_str("    let trt = (p.flags & 256u) != 0u;\n    let om = 1.0 / (0.5 + bitcast<f32>(p.p1) / (t - 0.5));\n    let pp = 1.0 - 0.5 * omega;\n    let pm = 1.0 - 0.5 * om;\n");
     for i in 0..Q {
         let (cx, cy) = (CX[i] as f32, CY[i] as f32);
+        let o = OPP[i];
         let _ = writeln!(s, "    var o{i}: f32;");
+        let _ = writeln!(
+            s,
+            "    if (trt) {{ o{i} = f{i} - omega * (0.5 * (f{i} + f{o}) - 0.5 * (e{i} + e{o})) - om * (0.5 * (f{i} - f{o}) - 0.5 * (e{i} - e{o})); if (forced) {{ let cf = ({cx:.1}) * fx + ({cy:.1}) * fy; o{i} += {} * (pp * (3.0 * cu{i} * cf - 3.0 * fdu) + pm * 3.0 * cf); }} }} else {{",
+            lit(W[i])
+        );
         let _ = writeln!(
             s,
             "    if (reg) {{ o{i} = e{i} + keep * {} * (4.5 * (({:.1} - third) * pxx + ({:.1} - third) * pyy + {:.1} * pxy) - 1.5 * (({cx:.1}) * fx + ({cy:.1}) * fy)); }} else {{ o{i} = f{i} - omega * (f{i} - e{i}); }}",
@@ -293,6 +304,7 @@ pub fn lbm() -> String {
             "    if (forced) {{ o{i} += pref * {} * (3.0 * (({cx:.1}) * fx + ({cy:.1}) * fy - fdu) + 3.0 * cu{i} * (({cx:.1}) * fx + ({cy:.1}) * fy)); }}",
             lit(W[i])
         );
+        s.push_str("    }\n");
         let _ = writeln!(s, "    fout[{i}u * n + idx] = o{i};");
     }
     // The fourth channel carries the temperature, so a readback of `mac` alone has the buoyancy.
