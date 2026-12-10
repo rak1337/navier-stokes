@@ -141,6 +141,30 @@ fn gpu_curved_cli_damped() {
     schafer_turek(navier_stokes::benchmark::Walls::CliDamped);
 }
 
+/// Scenarios built with `--walls`: the race car's many parts and the airfoil's thin trailing edge
+/// with interpolated walls, as the studio runs them.
+fn scenario_walls(name: &str, walls: &str, nx: usize, ny: usize) {
+    let p = Params { nx: Some(nx), ny: Some(ny), walls: Some(walls.into()), ..Default::default() };
+    let sim = build(name, &p).unwrap();
+    assert!(sim.lbm.curved_walls().and_then(|w| w.gpu_rule()).is_some(), "{name} with {walls} has no GPU rule");
+    compare_sim(&format!("{name}-{walls}"), sim, 200, 40);
+}
+
+#[test]
+fn gpu_scenario_walls_cylinder() {
+    scenario_walls("cylinder", "bouzidi", 160, 64);
+}
+
+#[test]
+fn gpu_scenario_walls_airfoil() {
+    scenario_walls("airfoil", "cli-damped", 200, 80);
+}
+
+#[test]
+fn gpu_scenario_walls_racecar() {
+    scenario_walls("racecar", "cli", 192, 96);
+}
+
 /// Render a few scenarios on the GPU into `out/gpu_<name>.png` to look at the picture.
 /// Run with `cargo test --release --test gpu preview -- --ignored --nocapture`.
 #[test]

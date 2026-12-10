@@ -164,6 +164,29 @@ impl Sim {
         self.parts_mask = mask;
     }
 
+    /// Wall rule for the solid parts: `staircase` keeps halfway bounce-back on the cell mask;
+    /// `bouzidi`, `cli` and `cli-damped` interpolate to where each link crosses the parts' true
+    /// outline. Scenarios built from a mask (`custom`) have no outline and keep staircase walls.
+    pub fn set_wall_rule(&mut self, name: &str) -> Result<(), String> {
+        use crate::lbm::WallScheme;
+        let scheme = match name {
+            "staircase" => return Ok(()),
+            "bouzidi" => WallScheme::Bouzidi,
+            "cli" => WallScheme::Cli,
+            "cli-damped" => WallScheme::CliDamped,
+            _ => return Err(format!("unknown wall rule {name:?}; one of staircase, bouzidi, cli, cli-damped")),
+        };
+        let shapes: Vec<_> = self.parts.iter().filter(|p| p.solid).map(|p| p.shape.clone()).collect();
+        if shapes.is_empty() {
+            self.notes.push(format!("walls      staircase ({name} needs a scenario built from shapes)"));
+            return Ok(());
+        }
+        let links = self.lbm.set_curved_walls(move |x, y| shapes.iter().any(|s| s.contains(x, y)));
+        self.lbm.set_wall_scheme(scheme);
+        self.notes.push(format!("walls      {name}, {links} curved links"));
+        Ok(())
+    }
+
     /// The boundaries at full speed (the inlet ramp scales `lbm.edges` down at the start).
     pub fn inlets(&self) -> Edges {
         self.inlets

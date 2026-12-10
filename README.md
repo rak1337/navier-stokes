@@ -139,6 +139,8 @@ cost       wall 40m 07s, 10 threads, CPU 6h 10m (9.2 cores busy on average), pea
 | `--nx`, `--ny` | Grid size in cells, set directly |
 | `--u` | Inflow speed in lattice units (keep at or below 0.1) |
 | `--les` | Smagorinsky constant; `0` turns the turbulence model off |
+| `--collision` | Collision operator: `bgk`, `rbgk` (regularized), `trt` or `trt:<Λ>`; the default is the scenario's own. The studio runs `rbgk` or `bgk` |
+| `--walls` | Wall rule for the scenario's bodies: `staircase` (default), `bouzidi`, `cli` or `cli-damped`; the studio runs all four on the GPU |
 | `--steps`, `--every`, `--warmup` | Run length, steps between frames, and steps before the first frame |
 | `--mode` | View: `art`, `dye`, `vorticity`, `speed`, `pressure`, `temperature` |
 | `--scale` | Integer pixels per cell (the art view defaults to about 1080 px wide) |
@@ -467,10 +469,14 @@ That is the 32-bit round-off floor. Build with `--no-default-features --features
   moment as BGK does removes the mode. BGK and TRT are not affected. `ground-effect` uses BGK,
   `nsim run` warns, and `--collision bgk` or `trt` avoids it. See
   [docs/verification.md](docs/verification.md) §9.
-- **Curved walls are not used by the scenarios.** The GPU solver has Bouzidi, CLI and damped CLI
-  walls and shaped inlets, checked step for step against the CPU solver on the 2D-2 channel, but
-  the scenarios build staircase bodies, so the studio shows staircase walls. The MGULI/MGDLI
-  rules, moving curved walls and TRT are CPU only. The benchmark numbers come from the CPU solver.
+- **Curved walls are opt-in.** The scenarios build staircase bodies unless `--walls` asks for
+  Bouzidi, CLI or damped CLI. Those three run on the GPU too, checked step for step against the
+  CPU solver on the 2D-2 channel and on `cylinder`, `airfoil` and `racecar`. Drawing or erasing
+  walls in the studio turns its curved walls back to staircase, and `custom` masks stay
+  staircase. The MGULI/MGDLI rules, moving curved walls and TRT are CPU only. The benchmark
+  numbers come from the CPU solver. On the default `cylinder` (D = 30, Re 150) Bouzidi walls give
+  C_d = 1.408, St = 0.1937 and a mean lift of 0.007, against staircase's 1.493, 0.1923 and
+  −0.052, at 111 instead of 121 MLUPS (one run each, `nsim run cylinder --walls bouzidi`).
 - **Low Mach, incompressible.** No shocks and no compressible aerodynamics.
 - **One uniform grid.** No local refinement, so thin boundary layers at high Re are
   under-resolved.
@@ -480,8 +486,7 @@ That is the 32-bit round-off floor. Build with `--no-default-features --features
 
 - 3D D3Q19 with the same regularized LES collision
 - Grid refinement near bodies
-- A two-relaxation-time (TRT) collision
-- Curved (Bouzidi or CLI) bodies in the scenarios and the studio
+- TRT on the GPU, so the studio can run it
 - Moving and rotating bodies (wheels, rotors, flapping wings)
 - A multiphase model (Shan–Chen) for droplets and free surfaces
 

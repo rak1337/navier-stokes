@@ -116,6 +116,10 @@ struct RunArgs {
     /// CPU only: the GPU studio runs rbgk or bgk.
     #[arg(long)]
     collision: Option<String>,
+    /// Wall rule for the scenario's bodies: staircase (default), bouzidi, cli or cli-damped.
+    /// The studio runs all four on the GPU.
+    #[arg(long)]
+    walls: Option<String>,
     /// Obstacle image for `custom` (dark pixels = solid).
     #[arg(long)]
     mask: Option<PathBuf>,
@@ -466,6 +470,7 @@ fn run(a: RunArgs) -> Result<(), String> {
         pr: a.pr,
         detail: a.detail,
         shape: a.shape.clone(),
+        walls: a.walls.clone(),
         size: a.size,
         seed: a.seed,
         road: a.road.as_deref().map(|r| if r == "fixed" { 0.0 } else { 1.0 }),
