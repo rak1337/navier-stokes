@@ -2,6 +2,25 @@
 
 All notable changes to this project. Versions follow [Semantic Versioning](https://semver.org).
 
+## 0.6.1 (2026-12-11)
+
+### Fixed
+
+- **The race car's drag was ringing.** `racecar` was the only scenario whose inlet let its
+  density float with the interior. That made the channel a quarter-wave resonator (period
+  4·n_y/c_s), which the start-up rang at a drag amplitude of about ±5, so the quoted C_d = 1.00
+  depended on where the averaging window cut the cycle. The inlet density is now pinned, as in
+  every other scenario; it still delivers 0.99 of the flux at 39% blockage
+  (`examples/racecar_inlet.rs`). The long-run drag is C_d = 0.958 ± 0.058, and the lift flaps
+  between about ±2.5 around zero. The README's figures and blockage table are rerun.
+
+### Added
+
+- **Grid studies of the default car scenarios** (`docs/verification.md` §11), with the LES
+  filter held at the same physical width (C_s × detail). `ground-effect` agrees within 6%
+  over L = 200, 300 and 450 cells, inside two standard errors. `racecar` agrees within 1% over
+  30 L/U runs at L = 137 and 205 cells.
+
 ## 0.6.0 (2026-12-10)
 
 ### Added
