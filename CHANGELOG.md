@@ -24,6 +24,13 @@ All notable changes to this project. Versions follow [Semantic Versioning](https
   Relaxing that moment as BGK does removes it. That fix was not kept: it cost about 3% of CPU
   throughput even when not selected, and BGK and TRT already avoid the mode. `nsim run` now
   warns in that range (`docs/verification.md` §9).
+- **Rayleigh–Bénard converges in the grid.** The plate temperatures were held on the centres of
+  the first and last rows, half a cell inside the no-slip walls, so the flow layer was one cell
+  deeper than the thermal layer. That gave a first-order error in Nu (+7% on 32 rows at
+  Ra = 10⁴). The temperature is now held on the walls themselves, on the CPU and the GPU. At
+  Ra = 10⁴, Nu is now within 0.05% of its converged value from 32 rows. The scenario's Nu
+  changes: 5.12 instead of 5.43 at the default Ra = 10⁵ on 128 rows.
+  `examples/rb_clever_busse.rs` also reports the plate conduction (`docs/verification.md` §10).
 
 ### Changed
 

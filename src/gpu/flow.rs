@@ -62,8 +62,8 @@ struct InkU {
     decay: f32,
     wall_decay: f32,
     t_solid: f32,
-    p1: f32,
-    p2: f32,
+    t_lo: f32,
+    t_hi: f32,
 }
 
 #[repr(C)]
@@ -315,6 +315,7 @@ impl Flow {
         };
         let mut kappa_t = 0.0;
         let mut t_solid = 0.0;
+        let mut t_wall = None;
         let thermal = sim.thermal.as_ref().map(|th| {
             for (k, t) in th.field.c.iter().enumerate() {
                 ink[k][2] = *t;
@@ -325,6 +326,7 @@ impl Flow {
             }
             kappa_t = th.field.diffusivity;
             t_solid = th.field.solid_value;
+            t_wall = th.field.wall_y;
             (th.g_beta, th.t_ref, th.gravity)
         });
         for (k, &s) in solid.iter().enumerate() {
@@ -344,6 +346,10 @@ impl Flow {
         if has_inlet {
             ink_flags |= 8;
         }
+        if t_wall.is_some() {
+            ink_flags |= 16;
+        }
+        let [t_lo, t_hi] = t_wall.unwrap_or([0.0; 2]);
         let inku = InkU {
             nx: nx as u32,
             ny: ny as u32,
@@ -353,6 +359,8 @@ impl Flow {
             decay,
             wall_decay: (-sim.u_ref / (2.5 * sim.l_ref.max(1.0))).exp(),
             t_solid,
+            t_lo,
+            t_hi,
             ..Default::default()
         };
 

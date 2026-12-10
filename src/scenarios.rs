@@ -485,7 +485,9 @@ pub fn rayleigh_benard(p: &Params) -> Sim {
     let nx = p.nx.unwrap_or((ny as f64 * p.aspect.unwrap_or(4.0)).round() as usize);
     let ra = p.ra.unwrap_or(1e5);
     let pr = p.pr.unwrap_or(0.71);
-    let h = (ny - 1) as f64; // temperature is pinned on the first and last rows
+    // The plates are the halfway no-slip walls at y = −½ and ny − ½, and the temperature is held
+    // there too, so the layer is ny cells deep for both the flow and the heat.
+    let h = ny as f64;
     let uff = p.u.unwrap_or(0.05); // free-fall velocity sqrt(g beta dT H)
     let nu = uff * h * (pr / ra).sqrt();
     let kappa = nu / pr;
@@ -502,16 +504,8 @@ pub fn rayleigh_benard(p: &Params) -> Sim {
     t.diffusivity = r(kappa);
     let mut rng = Lcg(42);
     let noise: Vec<f64> = (0..nx * ny).map(|_| rng.next() - 0.5).collect();
-    t.fill(|x, y| r(y as f64 / h + 0.02 * noise[y * nx + x]));
-    t.fix(|_, y| {
-        if y == 0 {
-            Some(0.0)
-        } else if y == ny - 1 {
-            Some(1.0)
-        } else {
-            None
-        }
-    });
+    t.fill(|x, y| r((y as f64 + 0.5) / h + 0.02 * noise[y * nx + x]));
+    t.wall_y = Some([0.0, 1.0]);
     let mut s = Sim::new("rayleigh-benard", l, r(uff), r(h));
     s.thermal = Some(Thermal {
         field: t,

@@ -27,6 +27,10 @@ pub struct Scalar {
     pub fixed: Vec<(usize, Real)>,
     /// Value written into obstacle cells.
     pub solid_value: Real,
+    /// Values held on the walls half a cell outside the first and last rows (y = −½ and
+    /// y = ny − ½), where halfway bounce-back puts the no-slip walls. Second order: the cell
+    /// beyond the wall is the ghost 2·value − c of the cell inside.
+    pub wall_y: Option<[Real; 2]>,
 }
 
 impl Scalar {
@@ -44,6 +48,7 @@ impl Scalar {
             periodic_y: false,
             fixed: Vec::new(),
             solid_value: 0.0,
+            wall_y: None,
         }
     }
 
@@ -69,7 +74,7 @@ impl Scalar {
     }
 
     pub fn step(&mut self, ux: &[Real], uy: &[Real], solid: &[bool]) {
-        let g = Grid { nx: self.nx, ny: self.ny, px: self.periodic_x, py: self.periodic_y };
+        let g = Grid { nx: self.nx, ny: self.ny, px: self.periodic_x, py: self.periodic_y, wall: self.wall_y };
 
         // Forward and backward semi-Lagrangian passes.
         g.advect(&self.c, &mut self.a, ux, uy, 1.0);
@@ -95,8 +100,8 @@ impl Scalar {
             self.a.par_chunks_mut(g.nx).enumerate().for_each(|(y, row)| {
                 for (x, out) in row.iter_mut().enumerate() {
                     let k = y * g.nx + x;
-                    let lap = b[g.nb(x, y, -1, 0)] + b[g.nb(x, y, 1, 0)] + b[g.nb(x, y, 0, -1)]
-                        + b[g.nb(x, y, 0, 1)]
+                    let lap = b[g.nb(x, y, -1, 0)] + b[g.nb(x, y, 1, 0)] + g.at(b, x, y as i64 - 1)
+                        + g.at(b, x, y as i64 + 1)
                         - 4.0 * b[k];
                     *out = b[k] + kappa * lap;
                 }
@@ -127,6 +132,7 @@ struct Grid {
     ny: usize,
     px: bool,
     py: bool,
+    wall: Option<[Real; 2]>,
 }
 
 impl Grid {
@@ -146,6 +152,17 @@ impl Grid {
         yy * self.nx + xx
     }
 
+    /// Value at column x (in range) and row y, which may lie one row beyond either edge: the
+    /// periodic or clamped neighbour, or the ghost across a held wall.
+    #[inline]
+    fn at(&self, c: &[Real], x: usize, y: i64) -> Real {
+        match self.wall {
+            Some([lo, _]) if y < 0 => 2.0 * lo - c[x],
+            Some([_, hi]) if y >= self.ny as i64 => 2.0 * hi - c[(self.ny - 1) * self.nx + x],
+            _ => c[Self::wrap(y, self.ny, self.py) * self.nx + x],
+        }
+    }
+
     /// Bilinear sample at index-space position (x, y), plus the stencil min and max.
     #[inline]
     fn sample(&self, c: &[Real], x: Real, y: Real) -> (Real, Real, Real) {
@@ -156,12 +173,12 @@ impl Grid {
         let (x0, y0) = (x0 as i64, y0 as i64);
         let xa = Self::wrap(x0, self.nx, self.px);
         let xb = Self::wrap(x0 + 1, self.nx, self.px);
-        let ya = Self::wrap(y0, self.ny, self.py);
-        let yb = Self::wrap(y0 + 1, self.ny, self.py);
-        let v00 = c[ya * self.nx + xa];
-        let v10 = c[ya * self.nx + xb];
-        let v01 = c[yb * self.nx + xa];
-        let v11 = c[yb * self.nx + xb];
+        // With held walls the stencil may reach one ghost row past the grid, no further.
+        let y0 = if self.wall.is_some() { y0.clamp(-1, self.ny as i64 - 1) } else { y0 };
+        let v00 = self.at(c, xa, y0);
+        let v10 = self.at(c, xb, y0);
+        let v01 = self.at(c, xa, y0 + 1);
+        let v11 = self.at(c, xb, y0 + 1);
         let v = (v00 * (1.0 - tx) + v10 * tx) * (1.0 - ty) + (v01 * (1.0 - tx) + v11 * tx) * ty;
         let lo = v00.min(v10).min(v01).min(v11);
         let hi = v00.max(v10).max(v01).max(v11);
@@ -202,5 +219,25 @@ mod tests {
         let com: Real = row.iter().enumerate().map(|(x, v)| x as Real * v).sum::<Real>() / m;
         assert!((com - 21.5).abs() < 0.3, "centre of mass {com}");
         assert!(row.iter().all(|v| (-1e-6..=1.0 + 1e-6).contains(v)), "stays bounded");
+    }
+
+    #[test]
+    fn held_walls_conduct_linearly() {
+        // Walls at y = −½ (value 0) and y = ny − ½ (value 1): with no flow the steady state is
+        // the straight line through them, c = (y + ½)/ny, and it is exact on the grid.
+        let (nx, ny) = (8, 10);
+        let mut s = Scalar::new(nx, ny);
+        s.periodic_x = true;
+        s.diffusivity = 0.2;
+        s.wall_y = Some([0.0, 1.0]);
+        let zero = vec![0.0; nx * ny];
+        let solid = vec![false; nx * ny];
+        for _ in 0..4000 {
+            s.step(&zero, &zero, &solid);
+        }
+        for y in 0..ny {
+            let want = (y as Real + 0.5) / ny as Real;
+            assert!((s.c[y * nx + 3] - want).abs() < 1e-5, "row {y}: {} against {want}", s.c[y * nx + 3]);
+        }
     }
 }

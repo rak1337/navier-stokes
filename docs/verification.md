@@ -1451,41 +1451,68 @@ cargo run --release --no-default-features --example collision_stability -- cylin
 ## 10. Rayleigh–Bénard convection against Clever & Busse
 
 **Setup.** The `rayleigh-benard` scenario at Pr = 0.71 in a periodic box one roll pair wide, at
-the wavenumber α = 3.117 that Clever & Busse (1974) use: width 2π/α = 2.016 H. H = ny − 1 is the
-distance between the rows held at the plate temperatures. The free-fall velocity is 0.05.
-Nu = 1 + ⟨w T⟩ H/(κ ΔT), averaged over the last quarter of 300 free-fall times on 32 and 64 rows
-and 200 on 128 rows, sampled every 50 steps. **Reference:** Clever & Busse (1974), steady 2D
-rolls, as tabulated by Fei & Luo (2016, Table 3): Nu = 2.661 at Ra = 10⁴ and 4.245 at 5·10⁴.
+the wavenumber α = 3.117 that Clever & Busse (1974) use: width 2π/α = 2.016 H. The plates are the
+halfway no-slip walls at y = −½ and ny − ½, and the plate temperatures are held on those same
+walls (the cell beyond each wall is the ghost 2 T_wall − T of the cell inside), so H = ny for
+both the flow and the heat. The free-fall velocity is 0.05. Averages are over the last quarter
+of 300 free-fall times (200 on 128 rows), sampled every 50 steps. "Volume" is the solver's
+Nu = 1 + ⟨w T⟩ H/(κ ΔT); "plates" is the conduction through the two plates, from the wall value
+and the first two rows. **Reference:** Clever & Busse (1974), steady 2D rolls, as tabulated by
+Fei & Luo (2016, Table 3): Nu = 2.661 at Ra = 10⁴ and 4.245 at 5·10⁴.
 
-| Ra | rows | Nu | spread over the window | error |
+| Ra | rows | volume | plates | error (plates) |
 | ---: | ---: | ---: | ---: | ---: |
-| 10⁴ | 32 | 2.8480 | ±0.0002 | +7.0% |
-| 10⁴ | 64 | 2.7449 | ±0.0003 | +3.2% |
-| 10⁴ | 128 | 2.6950 | ±0.0006 | +1.3% |
-| 5·10⁴ | 32 | 4.6587 | ±0.0004 | +9.7% |
-| 5·10⁴ | 64 | 4.4046 | ±0.0008 | +3.8% |
-| 5·10⁴ | 128 | 4.2761 | ±0.010 | +0.7% |
+| 10⁴ | 16 | 2.6023 | 2.6436 | −0.65% |
+| 10⁴ | 32 | 2.6418 | 2.6503 | −0.40% |
+| 10⁴ | 64 | 2.6486 | 2.6504 | −0.40% |
+| 10⁴ | 128 | 2.6489 | 2.6492 | −0.44% |
+| 5·10⁴ | 16 | 3.7092 | 3.8332 | −9.7% |
+| 5·10⁴ | 32 | 3.95 ± 0.36 | 3.9808 | unsteady |
+| 5·10⁴ | 64 | 4.1435 | 4.1586 | −2.0% |
+| 5·10⁴ | 128 | 4.1494 | 4.1533 | −2.2% |
 
-* **First order.** The differences between grids fall by 2.07 (Ra = 10⁴) and 1.98 (5·10⁴) per
-  doubling. Richardson extrapolation at the observed order gives 2.648 (−0.5%) and 4.145
-  (−2.4%). The 5·10⁴ run on 128 rows is not quite steady (±0.2%), so its extrapolation is the
-  weaker of the two. Shan (1996) also found an oscillatory state at Ra = 5·10⁴ when starting from
-  rest.
-* **Not the plate position.** The no-slip walls are halfway walls at y = −½ and ny − ½, while the
-  temperature is held on the centres of rows 0 and ny − 1, half a cell inside. Moving the no-slip
-  plane onto those centres (rows 0 and ny − 1 solid, interpolated walls with q = 1) was tried. It
-  still converged at first order (2.505 and 2.576 on 32 and 64 rows at Ra = 10⁴, now from
-  below), and Nu then oscillated by ±0.7%, so it was not kept. The first-order term is not
-  found. Candidates are the semi-Lagrangian temperature advection next to the plates and the
-  Nusselt average, which includes the two held rows.
-* The scenario's default (Ra = 10⁵, aspect 4) is time-dependent, and no published value for that
-  configuration was found. These two points check the coupled solver, not that run.
+* **Converged in the grid.** At Ra = 10⁴ the plate value moves by less than 0.05% from 32 to
+  128 rows, and at 5·10⁴ by 0.13% from 64 to 128. The volume average approaches the plate value
+  at second order or better (gap 0.041, 0.0085, 0.0018, 0.0003 at Ra = 10⁴). The 32-row run at
+  5·10⁴ oscillates between 3.43 and 4.47; Shan (1996) also found an oscillatory state at Ra = 5·10⁴ when
+  starting from rest.
+* **What was first order.** Until this version the temperature was held on the centres of rows
+  0 and ny − 1, with H = ny − 1, while the no-slip walls were half a cell further out: the flow
+  layer was one cell deeper than the thermal layer. That one cell gave a first-order error,
+  +7.0%, +3.2% and +1.3% on 32, 64 and 128 rows at Ra = 10⁴ (+9.7%, +3.8%, +0.7% at 5·10⁴).
+  Its Richardson extrapolations, 2.648 and 4.145, agree with the converged values above, so
+  the fix removed the error without moving the limit. Making the no-slip plane meet the held
+  rows instead (rows 0 and ny − 1 solid, interpolated walls with q = 1) was tried first; it
+  stayed first order, now from below, and made Nu oscillate.
+* **Not the lattice velocity.** At fixed Ra and grid, lowering the free-fall velocity lowers Nu
+  (table below), and the effect shrinks with the grid, so it is a resolution error that grows
+  with the number of steps per free-fall time, not a compressibility error.
+
+| free-fall velocity | τ on 32 rows | plates, 32 rows | plates, 64 rows |
+| ---: | ---: | ---: | ---: |
+| 0.05 | 0.540 | 2.6503 | 2.6504 |
+| 0.025 | 0.520 | 2.6461 | |
+| 0.0125 | 0.510 | 2.6388 | 2.6467 |
+
+At 0.0125 the gap to 0.05 falls from 0.0115 on 32 rows to 0.0037 on 64.
+
+* **Open.** The converged values are 0.44% (Ra = 10⁴) and 2.2% (5·10⁴) below the reference.
+  Neither moves with the grid or the lattice velocity. Clever & Busse's paper has not been read,
+  only Fei & Luo's table of it, so it is not known whether its 5·10⁴ value is at α = 3.117 or
+  how converged their Galerkin truncation is there.
+* **The scenario's default** (Ra = 10⁵, aspect 4, 160 000 steps) is time-dependent, and no
+  published value for that configuration was found. Over the second half, the volume Nu is
+  5.12 (standard deviation 0.44) on 128 rows and 5.05 (0.71) on 64 rows. Before the fix these
+  were 5.43 and 5.48.
 
 ```bash
-cargo run --release --no-default-features --example rb_clever_busse -- 1e4 32,64 300
+cargo run --release --no-default-features --example rb_clever_busse -- 1e4 16,32,64 300
 cargo run --release --no-default-features --example rb_clever_busse -- 1e4 128 200
-cargo run --release --no-default-features --example rb_clever_busse -- 5e4 32,64 300
+cargo run --release --no-default-features --example rb_clever_busse -- 5e4 16,32,64 300
 cargo run --release --no-default-features --example rb_clever_busse -- 5e4 128 200
+U=0.025 cargo run --release --no-default-features --example rb_clever_busse -- 1e4 32 300
+U=0.0125 cargo run --release --no-default-features --example rb_clever_busse -- 1e4 32,64 300
+ASPECT=4 STEPS=160000 WINDOW=0.5 cargo run --release --no-default-features --example rb_clever_busse -- 1e5 64,128
 ```
 
 ## 11. Open items
@@ -1497,8 +1524,8 @@ cargo run --release --no-default-features --example rb_clever_busse -- 5e4 128 2
 * 2D-2 at D = 80 with TRT agrees with FEATFLOW's level 6 on the whole lift cycle (C_l,max to
   0.07%, C_l,min to 0.09%, midpoint to 1e-4) and is 0.14–0.41% above it in drag (§8.4). Nothing
   finer than D = 80 has been run, and FEATFLOW's own drag has not settled.
-* Rayleigh–Bénard converges to Clever & Busse at first order only (§10). The first-order term is
-  not found. Moving the no-slip plane onto the held temperature rows did not remove it.
+* Rayleigh–Bénard now converges in the grid, but to values 0.44% (Ra = 10⁴) and 2.2% (5·10⁴)
+  below Clever & Busse as Fei & Luo tabulate them (§10). The original paper has not been read.
 * The regularized collision's moving-wall mode is explained (§9), but there is no fix that costs
   nothing. Relaxing the xxyy ghost as BGK does removes it, at about 3% of CPU throughput.
 * The drag error model (§4.5) covers 2D-1 with damped CLI walls at Re = 20 only. Re enters only
