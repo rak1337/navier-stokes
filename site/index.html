@@ -234,6 +234,7 @@
       <tr><td>Rayleigh–Bénard rolls, Ra 5·10⁴</td><td>Nusselt number</td><td class="r mono">4.153</td><td class="r mono">4.245 (Clever &amp; Busse)</td></tr>
     </tbody>
   </table>
+  <p class="lede" style="margin-top:24px">The Rayleigh–Bénard values no longer change with the grid. At Ra 10⁴ another lattice Boltzmann solver (Fei &amp; Luo, 2016) gives 2.650, the same gap to Clever &amp; Busse.</p>
 </section>
 
 <section class="reveal" id="research">
@@ -259,7 +260,8 @@
 cargo build --release
 ./target/release/nsim validate      <span class="c"># pass or fail for each check, a few seconds</span>
 ./target/release/nsim studio        <span class="c"># the GPU studio, starting with the race car</span>
-./target/release/nsim run cylinder  <span class="c"># about a minute on an M4 Mac mini</span></pre>
+./target/release/nsim run cylinder  <span class="c"># about a minute on an M4 Mac mini</span>
+./target/release/nsim run cylinder --walls bouzidi  <span class="c"># the same body with curved walls</span></pre>
   <div class="cmds">
     <div><code class="mono">nsim studio</code><p>Steer the flow on the GPU, draw walls and measure each term live.</p></div>
     <div><code class="mono">nsim run</code><p>Batch on the CPU: images, video, sound and force histories.</p></div>

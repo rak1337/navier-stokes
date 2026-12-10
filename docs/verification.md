@@ -1438,7 +1438,14 @@ BGK in the Couette run (1.8e-3 U at ν = 0.0015). It was not kept, for two reaso
 176–182 against 183–188 MLUPS; a build without it, 184–186). And it gave no stability gain over
 BGK or TRT elsewhere. Without LES, on the `cylinder` scenario at Re 1000 (960 × 240, τ = 0.507),
 BGK and TRT ran 30 000 steps while the regularized collision blew up by step 7000
-(`examples/collision_stability.rs`). Beside a moving wall near τ = ½, use BGK or TRT:
+(`examples/collision_stability.rs`).
+
+**A local fix does not work.** Switching only the cells next to the moving walls to BGK, which
+would cost nothing in the interior, was tried after 0.4.0. In the power iteration with
+32 rows, a BGK band of 1 to 4 cells beside each wall left the mode in place, still pinned to the
+walls and still growing; only a band of 6 cells suppressed it, in that one case. The mode is a
+property of the regularized fluid next to the wall region, not of the wall cells alone, so the
+band was not kept. Beside a moving wall near τ = ½, use BGK or TRT:
 `ground-effect` does, and `nsim run --collision` sets it for any scenario.
 
 ```bash
@@ -1496,10 +1503,20 @@ Fei & Luo (2016, Table 3): Nu = 2.661 at Ra = 10⁴ and 4.245 at 5·10⁴.
 
 At 0.0125 the gap to 0.05 falls from 0.0115 on 32 rows to 0.0037 on 64.
 
-* **Open.** The converged values are 0.44% (Ra = 10⁴) and 2.2% (5·10⁴) below the reference.
-  Neither moves with the grid or the lattice velocity. Clever & Busse's paper has not been read,
-  only Fei & Luo's table of it, so it is not known whether its 5·10⁴ value is at α = 3.117 or
-  how converged their Galerkin truncation is there.
+* **Another lattice Boltzmann solver agrees.** The same table of Fei & Luo (2016) gives their
+  thermal cascaded LBM (an energy distribution, not a Boussinesq scalar; 100 rows at Ra = 10⁴,
+  150 at 5·10⁴, box about 2:1) at 2.650 and 4.181, 0.41% and 1.51% below Clever & Busse. They
+  note that other lattice Boltzmann studies also slightly underestimate the heat transfer at high
+  Ra. At Ra = 10⁴ this solver's 2.649 matches theirs to 0.04%. (Their table was read through a
+  summary of the arXiv page, not the typeset paper.)
+* **Open.** The converged values are 0.44% (Ra = 10⁴) and 2.2% (5·10⁴) below Clever & Busse,
+  independent of the grid and the lattice velocity. The 10⁴ gap is shared by an independent
+  solver; at 5·10⁴ this solver sits 0.7% below Fei & Luo's. Clever & Busse's paper has not been
+  read, so it is not known whether its 5·10⁴ value is at α = 3.117 or how converged their
+  Galerkin truncation is there.
+* **Cost.** Holding the plate temperatures on the walls costs about 3% of `rayleigh-benard`
+  throughput: ten alternating 20 000-step runs of the default scenario had medians of 84 MLUPS
+  before (77 to 87) and 81 after (68 to 87).
 * **The scenario's default** (Ra = 10⁵, aspect 4, 160 000 steps) is time-dependent, and no
   published value for that configuration was found. Over the second half, the volume Nu is
   5.12 (standard deviation 0.44) on 128 rows and 5.05 (0.71) on 64 rows. Before the fix these
@@ -1513,6 +1530,7 @@ cargo run --release --no-default-features --example rb_clever_busse -- 5e4 128 2
 U=0.025 cargo run --release --no-default-features --example rb_clever_busse -- 1e4 32 300
 U=0.0125 cargo run --release --no-default-features --example rb_clever_busse -- 1e4 32,64 300
 ASPECT=4 STEPS=160000 WINDOW=0.5 cargo run --release --no-default-features --example rb_clever_busse -- 1e5 64,128
+nsim run rayleigh-benard --steps 20000 --warmup 0 --every 20000 -o out/bench-rb
 ```
 
 ## 11. Open items
@@ -1525,9 +1543,11 @@ ASPECT=4 STEPS=160000 WINDOW=0.5 cargo run --release --no-default-features --exa
   0.07%, C_l,min to 0.09%, midpoint to 1e-4) and is 0.14–0.41% above it in drag (§8.4). Nothing
   finer than D = 80 has been run, and FEATFLOW's own drag has not settled.
 * Rayleigh–Bénard now converges in the grid, but to values 0.44% (Ra = 10⁴) and 2.2% (5·10⁴)
-  below Clever & Busse as Fei & Luo tabulate them (§10). The original paper has not been read.
+  below Clever & Busse as Fei & Luo tabulate them (§10). Fei & Luo's own LBM is 0.41% and 1.51%
+  below; the original paper has not been read.
 * The regularized collision's moving-wall mode is explained (§9), but there is no fix that costs
-  nothing. Relaxing the xxyy ghost as BGK does removes it, at about 3% of CPU throughput.
+  nothing. Relaxing the xxyy ghost as BGK does removes it, at about 3% of CPU throughput; a BGK
+  band of up to 4 cells beside the wall does not.
 * The drag error model (§4.5) covers 2D-1 with damped CLI walls at Re = 20 only. Re enters only
   through τ − ½ = 3ŪD/Re, so the coefficients should change with Re. The model is not fitted
   for Bouzidi walls, 2D-2 or lift.
@@ -1548,9 +1568,10 @@ ASPECT=4 STEPS=160000 WINDOW=0.5 cargo run --release --no-default-features --exa
 * The rotating-cylinder forces (§8.8) omit the moving wall's own momentum, so they compare
   rules with each other, not with a reference.
 * The GPU solver has Bouzidi, CLI and damped CLI walls and the shaped inlet, and
-  `tests/gpu.rs` checks each against the CPU solver step for step on the 2D-2 channel at D = 10
-  (populations within 8e-7 after 400 steps). It has no TRT, so §4's TRT runs are CPU only, and
-  the scenarios, and so the studio, still build staircase bodies.
+  `tests/gpu.rs` checks each against the CPU solver step for step: on the 2D-2 channel at D = 10
+  (populations within 8e-7 after 400 steps) and on `cylinder`, `airfoil` and `racecar` built with
+  `--walls` (within 1.1e-6 after 200 steps). It has no TRT, so §4's TRT runs are CPU only.
+  Scenarios stay staircase unless `--walls` is given.
 
 ## References
 

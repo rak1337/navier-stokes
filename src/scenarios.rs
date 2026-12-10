@@ -43,6 +43,8 @@ pub struct Params {
     pub road: Option<f64>,
     /// Ride height of `ground-effect`: gap from the body's lowest point to the road, over the car length.
     pub ride: Option<f64>,
+    /// Wall rule for the scenario's bodies: staircase (the default), bouzidi, cli or cli-damped.
+    pub walls: Option<String>,
 }
 
 /// Shapes the `cylinder` scenario can place in the stream.
@@ -152,6 +154,14 @@ pub const LIST: &[Info] = &[
 ];
 
 pub fn build(name: &str, p: &Params) -> Result<Sim, String> {
+    let mut s = build_scenario(name, p)?;
+    if let Some(w) = &p.walls {
+        s.set_wall_rule(w)?;
+    }
+    Ok(s)
+}
+
+fn build_scenario(name: &str, p: &Params) -> Result<Sim, String> {
     Ok(match name {
         "racecar" | "car" => racecar(p),
         "ground-effect" | "side" => ground_effect(p),
