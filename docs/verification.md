@@ -382,7 +382,10 @@ scenario runs at 116 MLUPS (million lattice updates per second) on the CPU, medi
 had a median of 99 (96 to 100), and the two wrote identical `history.csv` files. Other programs were
 using one to three cores at the time. Separate five-run sets of the new version had medians from 107
 to 124, so compare versions only by alternating them. `examples/kernel_bench.rs` times the solver
-without rendering or output. The GPU solver runs 400–609 MLUPS on the same machine.
+without rendering or output. The GPU solver runs 400–609 MLUPS on the same machine. Adding the
+curved-wall rules to the GPU kernel did not change its speed on `cylinder` (staircase walls): nine
+alternating 40 000-step runs had medians of 830 MLUPS before (788 to 851) and 810 after (800 to
+846), measured with the `preview` test of `tests/gpu.rs`, which also draws the picture.
 
 ```bash
 nsim run cylinder --steps 20000 --warmup 0 --every 20000 -o out/bench
@@ -705,6 +708,24 @@ of steps per period) hardly at all.
   differ by 0.05%: the band, not the solver, is off.
 * At D = 80 both rules' ripple is flat between the two halves of the window, and damped CLI's
   is 30% below Bouzidi's.
+
+**The rest of the cycle.** `nsim study cylinder-2d2` also reports C_d,min, C_l,min and the
+midpoints (max + min)/2, which is what FEATFLOW tabulates as the mean. TRT, Bouzidi walls, Ū as
+in the table above; FEATFLOW level 6 (k = 1/200) for reference:
+
+| D | C_d,min | C_l,min | (max + min)/2, C_d | (max + min)/2, C_l | time mean C_d | time mean C_l |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 20 | 3.2905 | −1.0500 | 3.3296 | −0.0181 | 3.3303 | −0.0189 |
+| 40 | 3.1782 | −1.0164 | 3.2125 | −0.0171 | 3.2122 | −0.0180 |
+| 80 | 3.1614 | −1.0197 | 3.1973 | −0.0172 | 3.1980 | −0.0180 |
+| FEATFLOW | 3.1569 | −1.0206 | 3.1884 | −0.0173 | | |
+
+At D = 80, C_l,min is within 0.09% of FEATFLOW and the lift midpoint within 1e-4. C_d,min is
+0.14% above and C_d,max 0.41% above (3.2332 against 3.2200). FEATFLOW's drag is still rising
+with the level (3.1958, 3.2122, 3.2200 on levels 4–6), so the drag gap is at least partly theirs.
+The time means are over whole periods (between the first and last upward crossings of the lift
+midline). They differ from the midpoints by about 1e-3, because the lift and drag cycles are not
+symmetric.
 
 These runs fix Re, so τ and the Mach number change together: the spread in C_d,max across τ at
 D = 20 (3.31–3.38) is the same for every wall rule and is not a test of the wall's
@@ -1356,16 +1377,157 @@ python3 checks.py oblique
 python3 annulus.py 16 0.8 0.5 1 2 4
 ```
 
-## 9. Open items
+## 9. The regularized collision beside a moving wall
+
+**The problem.** Plane Couette flow between a wall at rest and an edge wall sliding at
+U = 0.05 (64 × 32, periodic in x), started at the exact profile plus 1% noise. After 2000 steps,
+the largest deviation from the exact profile, over U:
+
+| ν | τ | BGK | regularized | TRT |
+| ---: | ---: | ---: | ---: | ---: |
+| 0.0005 | 0.5015 | 0.73 | 1.58 | 6.4e-3 |
+| 0.0015 | 0.5045 | 2.0e-3 | 1.63 | 2.8e-3 |
+| 0.003 | 0.509 | 1.2e-3 | 1.42 | 1.8e-3 |
+| 0.006 | 0.518 | 1.0e-3 | 1.10 | 1.2e-3 |
+| 0.02 | 0.56 | 5.5e-4 | 5.4e-4 | 5.6e-4 |
+
+**A linear mode.** Uniform flow at the wall speed between two edge walls sliding at U is an exact
+steady state of every collision, so its linearised step can be probed by power iteration
+(`examples/moving_wall_spectrum.rs`, 64-bit). With the regularized collision at ν = 0.0015 and
+U = 0.05 the least-damped mode grows by a factor 1.0352 per step; with BGK and TRT the factor is
+1.0000 (neutral: mass is conserved). The same flow in a periodic box with no walls is neutral
+with every collision. The mode is a checkerboard pinned to the walls: wavenumber π along the
+wall, alternating in sign from row to row, with density and both momentum components, decaying
+over about three rows into the fluid. It needs U ≠ 0 (factor 1.0000 with the walls at rest), and
+it grows faster as τ → ½ and as U rises:
+
+| U | τ − ½ below which it grows | growth per step at τ = 0.5045 |
+| ---: | --- | ---: |
+| 0.02 | between 0.0045 and 0.018 | 1.0095 |
+| 0.05 | about 0.03 (1.0003 at τ = 0.53, neutral at 0.54) | 1.0352 |
+| 0.1 | about 0.055 (1.0029 at τ = 0.55, neutral at 0.56) | 1.0749 |
+
+So the run is unsafe once τ − ½ < 0.6·U, roughly. `nsim run` warns in that case.
+
+**The cause: the xxyy ghost pinned to equilibrium.** On D2Q9 the populations have nine moments:
+density, momentum, the three second-order moments, the two third-order ghosts (xxy, xyy) and the
+fourth-order ghost (xxyy). BGK relaxes every non-equilibrium moment by 1 − 1/τ, close to −1 near
+τ = ½. The regularized collision keeps only the second-order part, so it resets both ghost
+families to their equilibrium every step, a relaxation rate of 1. Putting each family back with
+BGK's factor, in an experimental kernel (ν = 0.0015, U = 0.05):
+
+| what the third- and fourth-order ghosts do | growth per step |
+| --- | ---: |
+| both reset (the regularized collision) | 1.0352 |
+| third order relaxed as BGK, xxyy reset | 1.0356 |
+| xxyy relaxed as BGK, third order reset | 1.00002 |
+| both relaxed as BGK (that is BGK) | 1.00003 |
+
+Relaxing the xxyy ghost at a rate s₄ between 1 and 1/τ: the mode keeps growing until s₄ ≈ 1.95
+at τ = 0.5045 (1/τ = 1.982), and until s₄ ≈ 1.8 at τ = 0.518. The xxyy moment has to relax at
+nearly the BGK rate for the wall mode to stay neutral. TRT relaxes it at 1/τ as well, which is why
+TRT is unaffected even at Λ as small as the regularized collision's odd-moment Λ, (τ − ½)/2
+(factor 1.00002 at Λ = 0.00225). Two things that are *not* the cause: the density in the
+moving-wall term (the local density instead of 1 gives 1.0335), and the missing third-order
+part of f_neq that recursive regularization (Malaspinas 2015) rebuilds from Π and u (1.0352).
+
+**Why it was not changed.** The experimental kernel that combined recursive regularization with
+the xxyy ghost relaxed at 1/τ was neutral beside the moving walls from ν = 0.0015 up and matched
+BGK in the Couette run (1.8e-3 U at ν = 0.0015). It was not kept, for two reasons. It cost about
+3% of CPU throughput even when not selected (`kernel_bench`, five alternating runs: medians
+176–182 against 183–188 MLUPS; a build without it, 184–186). And it gave no stability gain over
+BGK or TRT elsewhere. Without LES, on the `cylinder` scenario at Re 1000 (960 × 240, τ = 0.507),
+BGK and TRT ran 30 000 steps while the regularized collision blew up by step 7000
+(`examples/collision_stability.rs`). Beside a moving wall near τ = ½, use BGK or TRT:
+`ground-effect` does, and `nsim run --collision` sets it for any scenario.
+
+```bash
+cargo run --release --no-default-features --example moving_wall_rbgk -- 0.0005,0.0015,0.003,0.006,0.02 2000
+cargo run --release --no-default-features --features f64 --example moving_wall_spectrum -- 0.0015 0.05 rbgk
+SHOW=1 cargo run --release --no-default-features --features f64 --example moving_wall_spectrum -- 0.0015 0.05 rbgk
+cargo run --release --no-default-features --example collision_stability -- cylinder 1000 30000
+```
+
+## 10. Rayleigh–Bénard convection against Clever & Busse
+
+**Setup.** The `rayleigh-benard` scenario at Pr = 0.71 in a periodic box one roll pair wide, at
+the wavenumber α = 3.117 that Clever & Busse (1974) use: width 2π/α = 2.016 H. The plates are the
+halfway no-slip walls at y = −½ and ny − ½, and the plate temperatures are held on those same
+walls (the cell beyond each wall is the ghost 2 T_wall − T of the cell inside), so H = ny for
+both the flow and the heat. The free-fall velocity is 0.05. Averages are over the last quarter
+of 300 free-fall times (200 on 128 rows), sampled every 50 steps. "Volume" is the solver's
+Nu = 1 + ⟨w T⟩ H/(κ ΔT); "plates" is the conduction through the two plates, from the wall value
+and the first two rows. **Reference:** Clever & Busse (1974), steady 2D rolls, as tabulated by
+Fei & Luo (2016, Table 3): Nu = 2.661 at Ra = 10⁴ and 4.245 at 5·10⁴.
+
+| Ra | rows | volume | plates | error (plates) |
+| ---: | ---: | ---: | ---: | ---: |
+| 10⁴ | 16 | 2.6023 | 2.6436 | −0.65% |
+| 10⁴ | 32 | 2.6418 | 2.6503 | −0.40% |
+| 10⁴ | 64 | 2.6486 | 2.6504 | −0.40% |
+| 10⁴ | 128 | 2.6489 | 2.6492 | −0.44% |
+| 5·10⁴ | 16 | 3.7092 | 3.8332 | −9.7% |
+| 5·10⁴ | 32 | 3.95 ± 0.36 | 3.9808 | unsteady |
+| 5·10⁴ | 64 | 4.1435 | 4.1586 | −2.0% |
+| 5·10⁴ | 128 | 4.1494 | 4.1533 | −2.2% |
+
+* **Converged in the grid.** At Ra = 10⁴ the plate value moves by less than 0.05% from 32 to
+  128 rows, and at 5·10⁴ by 0.13% from 64 to 128. The volume average approaches the plate value
+  at second order or better (gap 0.041, 0.0085, 0.0018, 0.0003 at Ra = 10⁴). The 32-row run at
+  5·10⁴ oscillates between 3.43 and 4.47; Shan (1996) also found an oscillatory state at Ra = 5·10⁴ when
+  starting from rest.
+* **What was first order.** Until this version the temperature was held on the centres of rows
+  0 and ny − 1, with H = ny − 1, while the no-slip walls were half a cell further out: the flow
+  layer was one cell deeper than the thermal layer. That one cell gave a first-order error,
+  +7.0%, +3.2% and +1.3% on 32, 64 and 128 rows at Ra = 10⁴ (+9.7%, +3.8%, +0.7% at 5·10⁴).
+  Its Richardson extrapolations, 2.648 and 4.145, agree with the converged values above, so
+  the fix removed the error without moving the limit. Making the no-slip plane meet the held
+  rows instead (rows 0 and ny − 1 solid, interpolated walls with q = 1) was tried first; it
+  stayed first order, now from below, and made Nu oscillate.
+* **Not the lattice velocity.** At fixed Ra and grid, lowering the free-fall velocity lowers Nu
+  (table below), and the effect shrinks with the grid, so it is a resolution error that grows
+  with the number of steps per free-fall time, not a compressibility error.
+
+| free-fall velocity | τ on 32 rows | plates, 32 rows | plates, 64 rows |
+| ---: | ---: | ---: | ---: |
+| 0.05 | 0.540 | 2.6503 | 2.6504 |
+| 0.025 | 0.520 | 2.6461 | |
+| 0.0125 | 0.510 | 2.6388 | 2.6467 |
+
+At 0.0125 the gap to 0.05 falls from 0.0115 on 32 rows to 0.0037 on 64.
+
+* **Open.** The converged values are 0.44% (Ra = 10⁴) and 2.2% (5·10⁴) below the reference.
+  Neither moves with the grid or the lattice velocity. Clever & Busse's paper has not been read,
+  only Fei & Luo's table of it, so it is not known whether its 5·10⁴ value is at α = 3.117 or
+  how converged their Galerkin truncation is there.
+* **The scenario's default** (Ra = 10⁵, aspect 4, 160 000 steps) is time-dependent, and no
+  published value for that configuration was found. Over the second half, the volume Nu is
+  5.12 (standard deviation 0.44) on 128 rows and 5.05 (0.71) on 64 rows. Before the fix these
+  were 5.43 and 5.48.
+
+```bash
+cargo run --release --no-default-features --example rb_clever_busse -- 1e4 16,32,64 300
+cargo run --release --no-default-features --example rb_clever_busse -- 1e4 128 200
+cargo run --release --no-default-features --example rb_clever_busse -- 5e4 16,32,64 300
+cargo run --release --no-default-features --example rb_clever_busse -- 5e4 128 200
+U=0.025 cargo run --release --no-default-features --example rb_clever_busse -- 1e4 32 300
+U=0.0125 cargo run --release --no-default-features --example rb_clever_busse -- 1e4 32,64 300
+ASPECT=4 STEPS=160000 WINDOW=0.5 cargo run --release --no-default-features --example rb_clever_busse -- 1e5 64,128
+```
+
+## 11. Open items
 
 * Steady lift in 2D-1 converges at order 1.7 only. The reference lies inside its GCI of 3.6%, but
   a D = 80 grid would narrow that bar (§4.2).
 * In 32-bit floats the steady lift and the drag residual sit on a round-off floor (§4.2). Storing
   f_i − w_i would lower it.
-* Peak lift in 2D-2 settles at 0.985 with TRT (D = 40 to 80 moves it by +0.003, §8.4). That is
-  1.5% below the 1996 band but within 0.05% of the converged FEATFLOW finite-element value
-  (0.9859–0.9860). Not yet compared: C_l,min (FEATFLOW −1.0206), the mean lift and the drag
-  minimum, which the solver does not yet report.
+* 2D-2 at D = 80 with TRT agrees with FEATFLOW's level 6 on the whole lift cycle (C_l,max to
+  0.07%, C_l,min to 0.09%, midpoint to 1e-4) and is 0.14–0.41% above it in drag (§8.4). Nothing
+  finer than D = 80 has been run, and FEATFLOW's own drag has not settled.
+* Rayleigh–Bénard now converges in the grid, but to values 0.44% (Ra = 10⁴) and 2.2% (5·10⁴)
+  below Clever & Busse as Fei & Luo tabulate them (§10). The original paper has not been read.
+* The regularized collision's moving-wall mode is explained (§9), but there is no fix that costs
+  nothing. Relaxing the xxyy ghost as BGK does removes it, at about 3% of CPU throughput.
 * The drag error model (§4.5) covers 2D-1 with damped CLI walls at Re = 20 only. Re enters only
   through τ − ½ = 3ŪD/Re, so the coefficients should change with Re. The model is not fitted
   for Bouzidi walls, 2D-2 or lift.
@@ -1385,8 +1547,10 @@ python3 annulus.py 16 0.8 0.5 1 2 4
   3–13-cell gaps cause it is not established.
 * The rotating-cylinder forces (§8.8) omit the moving wall's own momentum, so they compare
   rules with each other, not with a reference.
-* The GPU solver has staircase walls only, so the studio does not reproduce §4's Bouzidi
-  numbers. `tests/gpu.rs` checks it step for step against the CPU solver on staircase walls.
+* The GPU solver has Bouzidi, CLI and damped CLI walls and the shaped inlet, and
+  `tests/gpu.rs` checks each against the CPU solver step for step on the 2D-2 channel at D = 10
+  (populations within 8e-7 after 400 steps). It has no TRT, so §4's TRT runs are CPU only, and
+  the scenarios, and so the studio, still build staircase bodies.
 
 ## References
 
@@ -1409,6 +1573,18 @@ python3 annulus.py 16 0.8 0.5 1 2 4
 * FEATFLOW group, TU Dortmund. DFG flow around cylinder benchmark 2D-1, laminar case (Re = 20).
   https://wwwold.mathematik.tu-dortmund.de/~featflow/en/benchmarks/cfdbenchmarking/flow/dfg_benchmark1_re20.html
   (reference values C_d = 5.57953523384, C_l = 0.010618948146, Δp = 0.11752016697).
+* FEATFLOW group, TU Dortmund. DFG flow around cylinder benchmark 2D-2, periodic case
+  (Re = 100), Q2/P1 levels 3–6.
+  https://wwwold.mathematik.tu-dortmund.de/~featflow/en/benchmarks/cfdbenchmarking/flow/dfg_benchmark2_re100.html
+  (level 6: C_d 3.1569–3.2200, C_l −1.0206–0.9859, St 0.30188; "mean" is (max + min)/2).
+* Clever, R. M. & Busse, F. H. (1974). Transition to time-dependent convection. *Journal of
+  Fluid Mechanics* 65, 625–645.
+* Fei, L. & Luo, K. H. (2016). Thermal cascaded lattice Boltzmann method. arXiv:1610.07114
+  (Table 3 lists Clever & Busse's Nu at Pr = 0.71).
+* Shan, X. (1996). Simulation of Rayleigh–Bénard convection using a lattice Boltzmann method.
+  arXiv:comp-gas/9612001.
+* Malaspinas, O. (2015). Increasing stability and accuracy of the lattice Boltzmann scheme:
+  recursivity and regularization. arXiv:1505.06900.
 * Nabh (1998). *On high order methods for the stationary incompressible Navier–Stokes
   equations.* Preprint 42/98, IWR, University of Heidelberg.
 * Lehmann, M., Krause, M. J., Amati, G., Sega, M., Harting, J. & Gekle, S. (2022). Accuracy and

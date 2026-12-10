@@ -205,7 +205,7 @@ Results with the default settings:
 | `racecar` (Re 1500, U 0.02, L = 205 cells, 10% blockage) | C_d = 1.00, C_l = −0.05 per car length, mean over the second half of a 9 L/U run. Peak speed 0.050 in lattice units (2.5 U, Mach 0.087). See the blockage study below. |
 | `ground-effect` (Re 3000, U 0.03, L = 300 cells, ride 0.05 L, rolling road) | Downforce C_L = 1.108, C_d = 0.438 per car length (L/D 2.53), mean over the second half of a 9 L/U run. Peak speed 0.057 in lattice units (1.90 U, Mach 0.099). See the rolling-versus-fixed study below. |
 | `airfoil` (2412, 8°, Re 6000) | C_l ≈ 0.55, C_d ≈ 0.15, mean over the second half. The lift has not settled in the default 16 chord flow-throughs, so these are indicative only. |
-| `rayleigh-benard` (Ra 10⁵, Pr 0.71, aspect 4) | Unsteady. Nu over the second half is 5.43 ± 0.33 at 128 rows and 5.48 ± 0.80 at 64 rows. Not yet checked against a reference for this configuration. |
+| `rayleigh-benard` (Ra 10⁵, Pr 0.71, aspect 4) | Unsteady. Nu over the second half is 5.12 (standard deviation 0.44) at 128 rows and 5.05 (0.71) at 64 rows. No published value for this configuration was found. Against Clever & Busse's steady rolls the solver converges in the grid to 0.44% (Ra 10⁴) and 2.2% (5·10⁴) below the reference (docs/verification.md §10). |
 
 C_d and C_l are drag and lift divided by ½ρU²L. St = f·L/U is the shedding frequency. Nu is how
 much faster heat moves with convection than by conduction alone.
@@ -298,8 +298,9 @@ The last four rows are in `--full` only. The cylinder-wake reference sits above 
   64-bit floats. The 32-bit build stops improving near an error of 3·10⁻⁴, its round-off floor.
 - **Schäfer–Turek 2D-1** with curved (Bouzidi) walls, 64-bit: drag and pressure drop converge at
   order 2.2; the grid-converged drag is 5.573 against the reference 5.5795 (−0.11%).
-- **Open:** the peak lift at Re 100 is not yet monotone in the grid. See
-  [docs/verification.md](docs/verification.md).
+- **Schäfer–Turek 2D-2** (Re 100): with TRT the peak lift settles at 0.985 (D = 80), 1.5% below
+  the 1996 band but within 0.05% of the converged FEATFLOW finite-element value (0.9859). The
+  band, not the solver, is off. See [docs/verification.md](docs/verification.md) §4.4 and §8.4.
 
 ### Determinism and reproducibility
 
@@ -362,9 +363,9 @@ Each run prints its Mach number and τ.
 - **Velocity.** Keep `u` at or below 0.05–0.1 (Mach 0.09–0.17). Compressibility error grows as
   Ma². Peaks near sharp edges can be several times U, so check the `max |u|` line; the summary
   warns above 0.15.
-- **Relaxation time.** τ = ½ + 3ν. τ close to ½ means high Re on a small grid. The regularized
-  collision and LES keep such runs stable, but structures smaller than a few cells are not
-  physical.
+- **Relaxation time.** τ = ½ + 3ν. τ close to ½ means high Re on a small grid. LES keeps such
+  runs stable, but structures smaller than a few cells are not physical. Without LES the
+  regularized collision is not more stable than BGK or TRT (docs/verification.md §9).
 - **Resolution.** Re_cell ≈ Re / (L in cells). Above about 10–20 the LES does the work and the
   result is a large-eddy simulation, not a DNS.
 - **Run time.** One flow-through of a body of length L takes L/U steps; wakes need several to
@@ -460,11 +461,16 @@ That is the 32-bit round-off floor. Build with `--no-default-features --features
   sidepod at an effective Re of a few thousand, set mostly by the LES, so its boundary layers are
   far thicker than on a real car. Its forces have not been checked against a reference. The
   wheels are drawn but not solid.
-- **Regularized collision next to a moving wall.** At τ close to ½ the default regularized
-  collision is unstable beside an edge wall moving at U and leaves reverse flow over it. BGK and
-  TRT are not affected, and `ground-effect` uses BGK. The cause is not yet found.
-- **Curved walls on the CPU only.** The GPU solver, and so the studio, uses staircase walls and
-  uniform inlets. The benchmark numbers come from the CPU solver.
+- **Regularized collision next to a moving wall.** Once τ − ½ is below about 0.6 U, the default
+  regularized collision lets a checkerboard mode grow beside an edge wall sliding at U. It
+  resets the fourth-order (xxyy) ghost moment every step, and that is the cause: relaxing that
+  moment as BGK does removes the mode. BGK and TRT are not affected. `ground-effect` uses BGK,
+  `nsim run` warns, and `--collision bgk` or `trt` avoids it. See
+  [docs/verification.md](docs/verification.md) §9.
+- **Curved walls are not used by the scenarios.** The GPU solver has Bouzidi, CLI and damped CLI
+  walls and shaped inlets, checked step for step against the CPU solver on the 2D-2 channel, but
+  the scenarios build staircase bodies, so the studio shows staircase walls. The MGULI/MGDLI
+  rules, moving curved walls and TRT are CPU only. The benchmark numbers come from the CPU solver.
 - **Low Mach, incompressible.** No shocks and no compressible aerodynamics.
 - **One uniform grid.** No local refinement, so thin boundary layers at high Re are
   under-resolved.
@@ -475,7 +481,7 @@ That is the 32-bit round-off floor. Build with `--no-default-features --features
 - 3D D3Q19 with the same regularized LES collision
 - Grid refinement near bodies
 - A two-relaxation-time (TRT) collision
-- Bouzidi walls and profile inlets in the GPU solver
+- Curved (Bouzidi or CLI) bodies in the scenarios and the studio
 - Moving and rotating bodies (wheels, rotors, flapping wings)
 - A multiphase model (Shan–Chen) for droplets and free surfaces
 
@@ -490,7 +496,7 @@ A paper is in preparation in `paper/`. Until it is published, cite the repositor
   author  = {Rakshak},
   year    = {2026},
   url     = {https://github.com/rak1337/navier-stokes},
-  version = {0.3.0}
+  version = {0.4.0}
 }
 ```
 

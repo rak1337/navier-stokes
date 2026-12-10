@@ -112,6 +112,10 @@ struct RunArgs {
     /// Smagorinsky constant; 0 turns LES off.
     #[arg(long)]
     les: Option<f64>,
+    /// Collision operator: bgk, rbgk, trt (Λ = 3/16) or trt:<Λ>. Default: the scenario's own.
+    /// CPU only: the GPU studio runs rbgk or bgk.
+    #[arg(long)]
+    collision: Option<String>,
     /// Obstacle image for `custom` (dark pixels = solid).
     #[arg(long)]
     mask: Option<PathBuf>,
@@ -282,11 +286,17 @@ fn study(a: StudyArgs) -> Result<(), String> {
                     let c = Case { d, re: 100.0, u_mean: u_mean(d), walls: w, collision };
                     let o = benchmark::run_periodic(&c, 60.0, 30.0);
                     println!(
-                        "2D-2 {:<9} D={:<3} C_d,max={:.4} C_l,max={:.4} St={:.4}  ({} steps, {:.0}s, {:.0} MLUPS)",
+                        "2D-2 {:<9} D={:<3} C_d,max={:.4} C_l,max={:.4} C_d,min={:.4} C_l,min={:.4} mid C_d={:.4} mid C_l={:.4} mean C_d={:.4} mean C_l={:.4} St={:.4}  ({} steps, {:.0}s, {:.0} MLUPS)",
                         w.name(),
                         d,
                         o.cd_max.unwrap_or(f64::NAN),
                         o.cl_max.unwrap_or(f64::NAN),
+                        o.cd_min.unwrap_or(f64::NAN),
+                        o.cl_min.unwrap_or(f64::NAN),
+                        0.5 * (o.cd_max.unwrap_or(f64::NAN) + o.cd_min.unwrap_or(f64::NAN)),
+                        0.5 * (o.cl_max.unwrap_or(f64::NAN) + o.cl_min.unwrap_or(f64::NAN)),
+                        o.cd_mean.unwrap_or(f64::NAN),
+                        o.cl_mean.unwrap_or(f64::NAN),
                         o.st.unwrap_or(f64::NAN),
                         o.steps,
                         o.seconds,
@@ -466,6 +476,9 @@ fn run(a: RunArgs) -> Result<(), String> {
         return studio(&a.scenario, &params);
     }
     let mut sim = scenarios::build(&a.scenario, &params)?;
+    if let Some(c) = &a.collision {
+        sim.lbm.collision = navier_stokes::lbm::Collision::parse(c)?;
+    }
     for line in sim.describe() {
         println!("{line}");
     }

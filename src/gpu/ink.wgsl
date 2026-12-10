@@ -9,7 +9,7 @@
 struct InkP {
     nx: u32, ny: u32, flags: u32, p0: u32,
     dt: f32, kappa_d: f32, kappa_t: f32, decay: f32,
-    wall_decay: f32, t_solid: f32, p1: f32, p2: f32,
+    wall_decay: f32, t_solid: f32, t_lo: f32, t_hi: f32,
 };
 @group(0) @binding(0) var<uniform> q: InkP;
 @group(0) @binding(1) var<storage, read> mac: array<vec4<f32>>;
@@ -28,6 +28,21 @@ fn at(x: i32, y: i32) -> u32 {
     let nx = i32(q.nx);
     let ny = i32(q.ny);
     return u32(wrapi(y, ny, (q.flags & 2u) != 0u) * nx + wrapi(x, nx, (q.flags & 1u) != 0u));
+}
+
+// Ink at (x, y), where y may lie past the first or last row. With held plate temperatures
+// (flag 16) the temperature there is the ghost across a wall half a cell outside the edge row,
+// t_lo at y = -1/2 and t_hi at y = ny - 1/2, as in `scalar.rs`.
+fn inkat(x: i32, y: i32) -> vec4<f32> {
+    var v = src[at(x, y)];
+    if ((q.flags & 16u) != 0u) {
+        if (y < 0) {
+            v.z = 2.0 * q.t_lo - v.z;
+        } else if (y >= i32(q.ny)) {
+            v.z = 2.0 * q.t_hi - v.z;
+        }
+    }
+    return v;
 }
 
 fn vel(p: vec2<f32>) -> vec2<f32> {
@@ -49,10 +64,10 @@ fn samp(p: vec2<f32>) -> S {
     let t = p - f;
     let x = i32(f.x);
     let y = i32(f.y);
-    let a = src[at(x, y)];
-    let b = src[at(x + 1, y)];
-    let c = src[at(x, y + 1)];
-    let d = src[at(x + 1, y + 1)];
+    let a = inkat(x, y);
+    let b = inkat(x + 1, y);
+    let c = inkat(x, y + 1);
+    let d = inkat(x + 1, y + 1);
     var s: S;
     s.v = mix(mix(a, b, t.x), mix(c, d, t.x), t.y);
     s.lo = min(min(a, b), min(c, d));
@@ -106,7 +121,7 @@ fn finish(@builtin(global_invocation_id) g: vec3<u32>) {
     let kr = at(x + 1, y);
     let ku = at(x, y - 1);
     let kd = at(x, y + 1);
-    let lap = src[kl] + src[kr] + src[ku] + src[kd] - 4.0 * c;
+    let lap = src[kl] + src[kr] + inkat(x, y - 1) + inkat(x, y + 1) - 4.0 * c;
     let kd_eff = min(q.kappa_d * q.dt, 0.24);
     let kt_eff = q.kappa_t * q.dt;
     c = c + lap * vec4<f32>(kd_eff, kd_eff, kt_eff, kd_eff);

@@ -62,8 +62,8 @@ struct InkU {
     decay: f32,
     wall_decay: f32,
     t_solid: f32,
-    p1: f32,
-    p2: f32,
+    t_lo: f32,
+    t_hi: f32,
 }
 
 #[repr(C)]
@@ -129,7 +129,7 @@ impl Kernels {
             device,
             "step",
             c,
-            &[(0, UniformDyn(112)), (1, Ro), (2, Rw), (3, Ro), (4, Ro), (5, Rw), (6, Ro), (7, Rw)],
+            &[(0, UniformDyn(112)), (1, Ro), (2, Rw), (3, Ro), (4, Ro), (5, Rw), (6, Ro), (7, Rw), (8, Ro), (9, Ro)],
         );
         let reset_l = util::layout(device, "reset", c, &[(0, Uniform), (1, Rw), (2, Ro), (3, Rw)]);
         let ink_l = util::layout(device, "ink", c, &[(0, UniformDyn(48)), (1, Ro), (2, Ro), (3, Ro), (4, Rw), (5, Ro), (6, Ro)]);
@@ -216,6 +216,9 @@ pub struct Flow {
     /// Smagorinsky constant squared.
     pub cs2: Real,
     pub regularized: bool,
+    /// Curved-wall rule for the kernel (0 staircase, 1 Bouzidi, 2 CLI, 3 damped CLI).
+    /// Painting cells sets it to 0, as changing the mask clears the CPU solver's wall data.
+    pub wall_rule: u32,
     /// Inlets use the local density (`Lbm::inlet_local_density`).
     pub local_rho: bool,
     /// Boundaries at full speed; the ramp scales inlets during the first `ramp` steps.
@@ -312,6 +315,7 @@ impl Flow {
         };
         let mut kappa_t = 0.0;
         let mut t_solid = 0.0;
+        let mut t_wall = None;
         let thermal = sim.thermal.as_ref().map(|th| {
             for (k, t) in th.field.c.iter().enumerate() {
                 ink[k][2] = *t;
@@ -322,6 +326,7 @@ impl Flow {
             }
             kappa_t = th.field.diffusivity;
             t_solid = th.field.solid_value;
+            t_wall = th.field.wall_y;
             (th.g_beta, th.t_ref, th.gravity)
         });
         for (k, &s) in solid.iter().enumerate() {
@@ -341,6 +346,10 @@ impl Flow {
         if has_inlet {
             ink_flags |= 8;
         }
+        if t_wall.is_some() {
+            ink_flags |= 16;
+        }
+        let [t_lo, t_hi] = t_wall.unwrap_or([0.0; 2]);
         let inku = InkU {
             nx: nx as u32,
             ny: ny as u32,
@@ -350,6 +359,8 @@ impl Flow {
             decay,
             wall_decay: (-sim.u_ref / (2.5 * sim.l_ref.max(1.0))).exp(),
             t_solid,
+            t_lo,
+            t_hi,
             ..Default::default()
         };
 
@@ -366,6 +377,30 @@ impl Flow {
         let sponge_v = l.sponge.clone().unwrap_or_else(|| vec![0.0; n]);
         let sponge_b = util::storage(device, "sponge", bytemuck::cast_slice(&sponge_v));
         let force = util::storage(device, "force", &vec![0u8; MAX_SLOTS * 8]);
+
+        // Curved walls: q per link, direction-major like the populations.
+        let mut wq = vec![0.0f32; 8 * n];
+        let wall_rule = match l.curved_walls() {
+            Some(w) => match w.gpu_rule() {
+                Some(r) => {
+                    for (c, i, q) in w.links() {
+                        wq[(i - 1) * n + c] = q;
+                    }
+                    r
+                }
+                None => {
+                    eprintln!("gpu: this curved-wall rule has no GPU version; using staircase walls");
+                    0
+                }
+            },
+            None => 0,
+        };
+        let wq_b = util::storage(device, "wall q", bytemuck::cast_slice(&wq));
+        let mut prof = vec![1.0f32; nx.max(ny)];
+        if let Some(pr) = &l.inlet_profile {
+            prof[..pr.len()].copy_from_slice(pr);
+        }
+        let prof_b = util::storage(device, "inlet profile", bytemuck::cast_slice(&prof));
         let parts = util::storage(device, "particles", &vec![0u8; (MAX_PARTICLES as u64 * PARTICLE_BYTES) as usize]);
 
         let step_u = util::uniform(device, "step u", MAX_SLOTS as u64 * SLOT);
@@ -412,6 +447,8 @@ impl Flow {
                     (5, b(&mac)),
                     (6, b(&inks[0])),
                     (7, b(&force)),
+                    (8, b(&wq_b)),
+                    (9, b(&prof_b)),
                 ],
             )
         });
@@ -482,6 +519,7 @@ impl Flow {
             tau: l.tau,
             cs2: l.smagorinsky * l.smagorinsky,
             regularized: l.collision == crate::lbm::Collision::Regularized,
+            wall_rule,
             local_rho: l.inlet_local_density,
             edges,
             ramp: sim.ramp,
@@ -558,6 +596,7 @@ impl Flow {
             grav_x: grav[0],
             grav_y: grav[1],
             slot,
+            p0: self.wall_rule,
             ..Default::default()
         }
     }
@@ -857,6 +896,7 @@ impl Flow {
         self.queue.write_buffer(&self.flags, lo as u64 * 4, &range(&self.flags_cpu));
         self.any_solid = self.solid.iter().any(|&s| s);
         self.solid_dirty = true;
+        self.wall_rule = 0;
         true
     }
 

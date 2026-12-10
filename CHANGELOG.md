@@ -2,6 +2,41 @@
 
 All notable changes to this project. Versions follow [Semantic Versioning](https://semver.org).
 
+## 0.4.0 (2026-12-10)
+
+### Added
+
+- **Curved walls and shaped inlets on the GPU.** The GPU kernel has Bouzidi, CLI and damped CLI
+  walls and the parabolic inlet profile. `tests/gpu.rs` checks each wall rule against the CPU
+  solver step for step on the 2D-2 channel at D = 10 (populations within 8e-7 after 400 steps).
+  The GPU kernel's speed did not change. The scenarios still build staircase bodies.
+- **`nsim run --collision`** picks the collision operator for any scenario.
+- **More 2D-2 output.** `nsim study cylinder-2d2` also prints C_d,min, C_l,min, the midpoints
+  (max + min)/2 that FEATFLOW tabulates, and the time means over whole shedding periods.
+- **Rayleigh–Bénard against Clever & Busse (1974).** `examples/rb_clever_busse.rs` runs steady
+  rolls at Pr = 0.71 and wavenumber 3.117 (`docs/verification.md` §10).
+
+### Fixed
+
+- **The moving-wall instability of the regularized collision is explained.** Resetting the
+  fourth-order (xxyy) ghost moment every step lets a checkerboard mode grow beside an edge wall
+  sliding at U once τ − ½ is below about 0.6 U (growth 1.035 per step at τ = 0.5045, U = 0.05).
+  Relaxing that moment as BGK does removes it. That fix was not kept: it cost about 3% of CPU
+  throughput even when not selected, and BGK and TRT already avoid the mode. `nsim run` now
+  warns in that range (`docs/verification.md` §9).
+- **Rayleigh–Bénard converges in the grid.** The plate temperatures were held on the centres of
+  the first and last rows, half a cell inside the no-slip walls, so the flow layer was one cell
+  deeper than the thermal layer. That gave a first-order error in Nu (+7% on 32 rows at
+  Ra = 10⁴). The temperature is now held on the walls themselves, on the CPU and the GPU. At
+  Ra = 10⁴, Nu is now within 0.05% of its converged value from 32 rows. The scenario's Nu
+  changes: 5.12 instead of 5.43 at the default Ra = 10⁵ on 128 rows.
+  `examples/rb_clever_busse.rs` also reports the plate conduction (`docs/verification.md` §10).
+
+### Changed
+
+- The README no longer says the regularized collision keeps low-τ runs stable. Without LES it
+  is not more stable than BGK or TRT: on `cylinder` at Re 1000 it blew up where they did not.
+
 ## 0.3.0 (2026-12-03)
 
 ### Added

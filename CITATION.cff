@@ -6,8 +6,8 @@ authors:
   # TODO(author): add orcid if you have one.
   - given-names: Rakshak
     alias: Rak1337
-version: 0.3.0
-date-released: 2026-12-03
+version: 0.4.0
+date-released: 2026-12-10
 license:
   - MIT
   - Apache-2.0
