@@ -204,7 +204,7 @@ Results with the default settings:
 | Scenario | Result |
 | --- | --- |
 | `cylinder` (Re 150) | St ≈ 0.19, C_d ≈ 1.49 |
-| `racecar` (Re 1500, U 0.02, L = 205 cells, 10% blockage) | C_d = 1.00, C_l = −0.05 per car length, mean over the second half of a 9 L/U run. Peak speed 0.050 in lattice units (2.5 U, Mach 0.087). See the blockage study below. |
+| `racecar` (Re 1500, U 0.02, L = 205 cells, 10% blockage) | C_d = 0.958 ± 0.058 per car length, mean over 10–30 L/U of a 30 L/U run; the same on a coarser grid. The lift flaps between about ±2.5 with a period of 6–8 L/U and averages to zero, so the default 9 L/U run (C_d 0.904, C_l 0.720 over its second half) cannot settle it. Peak speed 0.039 in lattice units (1.96 U, Mach 0.068). See the blockage study below. |
 | `ground-effect` (Re 3000, U 0.03, L = 300 cells, ride 0.05 L, rolling road) | Downforce C_L = 1.108, C_d = 0.438 per car length (L/D 2.53), mean over the second half of a 9 L/U run. Peak speed 0.057 in lattice units (1.90 U, Mach 0.099). See the rolling-versus-fixed study below. |
 | `airfoil` (2412, 8°, Re 6000) | C_l ≈ 0.55, C_d ≈ 0.15, mean over the second half. The lift has not settled in the default 16 chord flow-throughs, so these are indicative only. |
 | `rayleigh-benard` (Ra 10⁵, Pr 0.71, aspect 4) | Unsteady. Nu over the second half is 5.12 (standard deviation 0.44) at 128 rows and 5.05 (0.71) at 64 rows. No published value for this configuration was found. Against Clever & Busse's steady rolls the solver converges in the grid to 0.44% (Ra 10⁴) and 2.2% (5·10⁴) below the reference (docs/verification.md §10). |
@@ -216,20 +216,25 @@ much faster heat moves with convection than by conduction alone.
 
 A car in a channel feels the walls. `--size` sets the car length as a fraction of the channel
 width, and the blockage (car width over channel width) is 0.49 times that. The car length was
-held at 205 cells while the channel widened:
+held at 205 cells while the channel widened. Means over the second half of the default 9 L/U
+run, which carries about ±0.1 in drag from the slow wake flapping:
 
-| Blockage | Grid | C_d | C_l | Peak speed |
-| --- | --- | --- | --- | --- |
-| 39% | 256 × 1331 | 2.846 | −0.200 | 3.26 U |
-| 20% | 512 × 1331 | 1.295 | −0.046 | 2.34 U |
-| 10% (default) | 1024 × 1331 | 1.001 | −0.049 | 2.51 U |
-| 5% | 2048 × 1331 | 0.994 | −0.001 | 2.15 U |
+| Blockage | Grid | C_d | Peak speed |
+| --- | --- | --- | --- |
+| 39% | 256 × 1331 | 1.354 | 2.56 U |
+| 20% | 512 × 1331 | 1.154 | 2.51 U |
+| 10% (default) | 1024 × 1331 | 0.904 | 1.82 U |
+| 5% | 2048 × 1331 | 0.830 | 1.96 U |
 
-C_d settles at about 1.0 per car length once the blockage is 10% or less (about 2.0 per frontal
-width, since the car is 0.49 L wide). The lift of the symmetric car goes to zero as the walls move
-away. A grid check at 39% blockage with the car at 410 cells instead of 205 moved C_d from 2.85 to
-2.44 (−14%), so the absolute drag at the default resolution carries a resolution error of that
-order. All runs: Re 1500, U 0.02, τ 0.508, LES C_s 0.17, on an Apple M4 Mac mini.
+Drag falls as the walls move away and changes little below 10% blockage. On grids of 137, 205
+and 307 cells per car length, with the LES filter held at the same physical width, the drag
+history agrees through the start-up, and 30 L/U runs on the first two give 0.948 ± 0.071 and
+0.958 ± 0.058 (docs/verification.md §11). All runs: Re 1500, U 0.02, τ 0.508, LES C_s 0.17, on
+an Apple M4 Mac mini.
+
+Before 0.6.1 the race car's inlet let its density float, which made the channel a quarter-wave
+resonator: the drag swung between −9 and +11 and the figures quoted here were window-dependent.
+The inlet is now pinned like every other scenario's.
 
 ### Ground effect: rolling versus fixed road
 
@@ -457,12 +462,12 @@ That is the 32-bit round-off floor. Build with `--no-default-features --features
   so vortices merge into strong, long-lived cores. Peak speeds of 2–3 U come from that and from
   sharp edges.
 - **Demonstration forces.** The `city` and `custom` forces have not been checked against any
-  reference. The race car drag is converged in blockage but carries a resolution error of about
-  15% at the default grid, and a 2D slice of a car is not a 3D car.
+  reference. The race car and ground-effect forces are converged in the grid with the LES filter
+  held fixed (docs/verification.md §11), but a 2D slice of a car is not a 3D car.
 - **Ground-effect forces are a demonstration.** The `ground-effect` car is a 2D cut through a
   sidepod at an effective Re of a few thousand, set mostly by the LES, so its boundary layers are
-  far thicker than on a real car. Its forces have not been checked against a reference. The
-  wheels are drawn but not solid.
+  far thicker than on a real car. Its forces have no reference to compare with; on refinement
+  they agree within 6%. The wheels are drawn but not solid.
 - **Regularized collision next to a moving wall.** Once τ − ½ is below about 0.6 U, the default
   regularized collision lets a checkerboard mode grow beside an edge wall sliding at U. It
   resets the fourth-order (xxyy) ghost moment every step, and that is the cause: relaxing that
@@ -500,7 +505,7 @@ A paper is in preparation in `paper/`. Until it is published, cite the repositor
   author  = {Rakshak},
   year    = {2026},
   url     = {https://github.com/rak1337/navier-stokes},
-  version = {0.6.0}
+  version = {0.6.1}
 }
 ```
 
