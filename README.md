@@ -139,7 +139,7 @@ cost       wall 40m 07s, 10 threads, CPU 6h 10m (9.2 cores busy on average), pea
 | `--nx`, `--ny` | Grid size in cells, set directly |
 | `--u` | Inflow speed in lattice units (keep at or below 0.1) |
 | `--les` | Smagorinsky constant; `0` turns the turbulence model off |
-| `--collision` | Collision operator: `bgk`, `rbgk` (regularized), `trt` or `trt:<Λ>`; the default is the scenario's own. The studio runs `rbgk` or `bgk` |
+| `--collision` | Collision operator: `bgk`, `rbgk` (regularized), `trt` or `trt:<Λ>`; the default is the scenario's own. The studio runs all three on the GPU |
 | `--walls` | Wall rule for the scenario's bodies: `staircase` (default), `bouzidi`, `cli` or `cli-damped`; the studio runs all four on the GPU |
 | `--steps`, `--every`, `--warmup` | Run length, steps between frames, and steps before the first frame |
 | `--mode` | View: `art`, `dye`, `vorticity`, `speed`, `pressure`, `temperature` |
@@ -473,7 +473,7 @@ That is the 32-bit round-off floor. Build with `--no-default-features --features
   Bouzidi, CLI or damped CLI. Those three run on the GPU too, checked step for step against the
   CPU solver on the 2D-2 channel and on `cylinder`, `airfoil` and `racecar`. Drawing or erasing
   walls in the studio turns its curved walls back to staircase, and `custom` masks stay
-  staircase. The MGULI/MGDLI rules, moving curved walls and TRT are CPU only. The benchmark
+  staircase. The MGULI/MGDLI rules and moving curved walls are CPU only. The benchmark
   numbers come from the CPU solver. On the default `cylinder` (D = 30, Re 150) Bouzidi walls give
   C_d = 1.408, St = 0.1937 and a mean lift of 0.007, against staircase's 1.493, 0.1923 and
   −0.052, at 111 instead of 121 MLUPS (one run each, `nsim run cylinder --walls bouzidi`).
@@ -486,7 +486,6 @@ That is the 32-bit round-off floor. Build with `--no-default-features --features
 
 - 3D D3Q19 with the same regularized LES collision
 - Grid refinement near bodies
-- TRT on the GPU, so the studio can run it
 - Moving and rotating bodies (wheels, rotors, flapping wings)
 - A multiphase model (Shan–Chen) for droplets and free surfaces
 
@@ -501,7 +500,7 @@ A paper is in preparation in `paper/`. Until it is published, cite the repositor
   author  = {Rakshak},
   year    = {2026},
   url     = {https://github.com/rak1337/navier-stokes},
-  version = {0.5.0}
+  version = {0.6.0}
 }
 ```
 

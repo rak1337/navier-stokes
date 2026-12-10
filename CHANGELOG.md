@@ -2,6 +2,25 @@
 
 All notable changes to this project. Versions follow [Semantic Versioning](https://semver.org).
 
+## 0.6.0 (2026-12-10)
+
+### Added
+
+- **TRT on the GPU.** The GPU kernel runs the two-relaxation-time collision, with the Guo
+  forcing split into even and odd parts as on the CPU, so `nsim run --live --collision trt`
+  works in the studio. Four new tests in `tests/gpu.rs` check it against the CPU step for step
+  (`cylinder`, `racecar` with LES, `rayleigh-benard`, and 2D-2 with damped CLI walls). The
+  branch costs the GPU kernel about 2% when TRT is off.
+- **Scenario force checks** (`docs/verification.md` §11). `airfoil` as NACA 0012 at Re = 1000,
+  α = 0 gives C_d = 0.119 at 10% blockage, the value of Di Ilio et al. (2018) and XFOIL.
+  `ground-effect` in laminar flow keeps its drag, downforce and Strouhal number within 2.1% over
+  car lengths of 200, 300 and 450 cells.
+
+### Changed
+
+- `--collision` is now a scenario parameter, so the studio applies it too. Open items move to
+  §12 of `docs/verification.md`.
+
 ## 0.5.0 (2026-12-10)
 
 ### Added

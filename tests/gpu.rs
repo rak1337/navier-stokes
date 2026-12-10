@@ -165,6 +165,37 @@ fn gpu_scenario_walls_racecar() {
     scenario_walls("racecar", "cli", 192, 96);
 }
 
+/// TRT (Λ = 3/16) on the GPU against the CPU: plain flow, buoyancy forcing (the Guo source splits
+/// into even and odd parts), LES, and curved walls with the shaped inlet.
+fn trt(name: &str, nx: usize, ny: usize, steps: usize) {
+    let p = Params { nx: Some(nx), ny: Some(ny), ..Default::default() };
+    let mut sim = build(name, &p).unwrap();
+    sim.lbm.collision = navier_stokes::lbm::Collision::TRT;
+    compare_sim(&format!("{name}-trt"), sim, steps, 40);
+}
+
+#[test]
+fn gpu_trt_cylinder() {
+    trt("cylinder", 160, 64, 300);
+}
+
+#[test]
+fn gpu_trt_rayleigh_benard() {
+    trt("rayleigh-benard", 96, 48, 200);
+}
+
+#[test]
+fn gpu_trt_racecar_les() {
+    trt("racecar", 192, 96, 200);
+}
+
+#[test]
+fn gpu_trt_curved_2d2() {
+    use navier_stokes::benchmark::{setup, Case, Walls};
+    let c = Case { d: 10, re: 100.0, u_mean: 0.06, walls: Walls::CliDamped, collision: navier_stokes::lbm::Collision::TRT };
+    compare_sim("2d2-trt-cli-damped", setup(&c), 400, 50);
+}
+
 /// Render a few scenarios on the GPU into `out/gpu_<name>.png` to look at the picture.
 /// Run with `cargo test --release --test gpu preview -- --ignored --nocapture`.
 #[test]

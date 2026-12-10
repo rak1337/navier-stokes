@@ -216,6 +216,8 @@ pub struct Flow {
     /// Smagorinsky constant squared.
     pub cs2: Real,
     pub regularized: bool,
+    /// Λ of the two-relaxation-time collision, when the solver runs TRT.
+    pub trt: Option<f32>,
     /// Curved-wall rule for the kernel (0 staircase, 1 Bouzidi, 2 CLI, 3 damped CLI).
     /// Painting cells sets it to 0, as changing the mask clears the CPU solver's wall data.
     pub wall_rule: u32,
@@ -519,6 +521,10 @@ impl Flow {
             tau: l.tau,
             cs2: l.smagorinsky * l.smagorinsky,
             regularized: l.collision == crate::lbm::Collision::Regularized,
+            trt: match l.collision {
+                crate::lbm::Collision::Trt { magic } => Some(magic as f32),
+                _ => None,
+            },
             wall_rule,
             local_rho: l.inlet_local_density,
             edges,
@@ -597,6 +603,7 @@ impl Flow {
             grav_y: grav[1],
             slot,
             p0: self.wall_rule,
+            p1: self.trt.map_or(0, f32::to_bits),
             ..Default::default()
         }
     }
@@ -611,6 +618,9 @@ impl Flow {
         }
         if self.regularized {
             f |= flag::REGULARIZED;
+        }
+        if self.trt.is_some() {
+            f |= flag::TRT;
         }
         if self.local_rho {
             f |= flag::LOCAL_RHO;

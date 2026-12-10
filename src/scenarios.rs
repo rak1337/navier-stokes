@@ -45,6 +45,8 @@ pub struct Params {
     pub ride: Option<f64>,
     /// Wall rule for the scenario's bodies: staircase (the default), bouzidi, cli or cli-damped.
     pub walls: Option<String>,
+    /// Collision operator in place of the scenario's own: bgk, rbgk, trt or trt:<Λ>.
+    pub collision: Option<String>,
 }
 
 /// Shapes the `cylinder` scenario can place in the stream.
@@ -157,6 +159,9 @@ pub fn build(name: &str, p: &Params) -> Result<Sim, String> {
     let mut s = build_scenario(name, p)?;
     if let Some(w) = &p.walls {
         s.set_wall_rule(w)?;
+    }
+    if let Some(c) = &p.collision {
+        s.lbm.collision = crate::lbm::Collision::parse(c)?;
     }
     Ok(s)
 }

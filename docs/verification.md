@@ -1533,7 +1533,54 @@ ASPECT=4 STEPS=160000 WINDOW=0.5 cargo run --release --no-default-features --exa
 nsim run rayleigh-benard --steps 20000 --warmup 0 --every 20000 -o out/bench-rb
 ```
 
-## 11. Open items
+## 11. Forces of the scenarios
+
+The scenarios are demonstrations, so most have no published reference. Two checks, both with
+Bouzidi walls (`--walls bouzidi`) and LES off.
+
+**`airfoil` against a published drag.** NACA 0012 at zero incidence and Re = 1000 is steady.
+Di Ilio et al. (2018) give C_d = 0.119 from a hybrid lattice Boltzmann solver and from XFOIL,
+which agree there. The scenario's free-slip channel adds blockage, so the chord was varied
+against the height:
+
+| chord | chord/H | C_d | C_l |
+| --- | --- | --- | --- |
+| 80 | 0.10 | 0.119 | 0.000 |
+| 80 | 0.15 | 0.123 | 0.000 |
+| 80 | 0.20 | 0.123 | 0.000 |
+| 120 | 0.15 | 0.122 | 0.000 |
+
+At 10% blockage the drag matches the reference to the printed digit; refining the chord from 80
+to 120 cells moves it by 0.001. Forces are the mean over the second half of 30 000 steps
+(45 000 at chord 120), about 19 chord passes. The `St` that `nsim run` prints for these runs
+(1.8–3.5) is not shedding: it scales with H/chord and is the channel's transverse acoustic
+mode, at an amplitude far below the printed lift digit.
+
+```
+nsim run airfoil --naca 0012 --aoa 0 --re 1000 --les 0 --walls bouzidi --size 0.1 --ny 800 \
+  --steps 30000 --every 30000 --warmup 0
+```
+
+**`ground-effect` under grid refinement.** With no reference for the car, the check is that its
+forces settle on refinement. Laminar at Re = 1000 on the rolling road, run for 10 L/U:
+
+| L (cells) | C_d | C_l | St |
+| --- | --- | --- | --- |
+| 200 | 0.444 | −0.845 | 0.634 |
+| 300 | 0.442 | −0.834 | 0.636 |
+| 450 | 0.447 | −0.852 | 0.631 |
+
+The three grids agree within 1.1% in drag, 2.1% in downforce and 0.8% in Strouhal number, but
+not monotonically, so no order or extrapolation is claimed: the spread is of the size the
+time average over an unsteady wake carries. The default scenario (Re 3000 with LES) is not
+covered, because refining the grid changes the Smagorinsky model with it.
+
+```
+nsim run ground-effect --detail 1 --re 1000 --les 0 --walls bouzidi --steps 100000 \
+  --every 100000 --warmup 0
+```
+
+## 12. Open items
 
 * Steady lift in 2D-1 converges at order 1.7 only. The reference lies inside its GCI of 3.6%, but
   a D = 80 grid would narrow that bar (§4.2).
@@ -1551,9 +1598,10 @@ nsim run rayleigh-benard --steps 20000 --warmup 0 --every 20000 -o out/bench-rb
 * The drag error model (§4.5) covers 2D-1 with damped CLI walls at Re = 20 only. Re enters only
   through τ − ½ = 3ŪD/Re, so the coefficients should change with Re. The model is not fitted
   for Bouzidi walls, 2D-2 or lift.
-* The forces of the demonstration scenarios are not verified against a reference. For the race
-  car, the README gives a blockage study (C_d converges to about 1.0 per car length at 10%
-  blockage) and a single grid check that moved C_d by 14%, so its drag is indicative only.
+* Only `airfoil` at Re = 1000, α = 0 has a published force to compare with (§11). The race
+  car's drag rests on the README's blockage study and a single grid check that moved C_d by
+  14%, and `ground-effect` is grid-checked only in laminar flow, so the default scenarios' forces
+  are indicative.
 * The bounds of §8.5 and §8.7 are derived for a flat wall at rest. With flow on a curved wall
   they are checked by spectra at N ≤ 24 and by Lyapunov exponents at N = 64 and 128 (§8.6),
   not proved. The viscous cap's coefficient 8 is set from channel thresholds at widths 2–24;
@@ -1570,11 +1618,17 @@ nsim run rayleigh-benard --steps 20000 --warmup 0 --every 20000 -o out/bench-rb
 * The GPU solver has Bouzidi, CLI and damped CLI walls and the shaped inlet, and
   `tests/gpu.rs` checks each against the CPU solver step for step: on the 2D-2 channel at D = 10
   (populations within 8e-7 after 400 steps) and on `cylinder`, `airfoil` and `racecar` built with
-  `--walls` (within 1.1e-6 after 200 steps). It has no TRT, so §4's TRT runs are CPU only.
-  Scenarios stay staircase unless `--walls` is given.
+  `--walls` (within 1.1e-6 after 200 steps). Since 0.6.0 it also runs TRT, checked the same
+  way on `cylinder`, `racecar` (with LES), `rayleigh-benard` (buoyancy forcing) and the 2D-2
+  channel with damped CLI walls: populations within 3.3e-6 after 200–400 steps. The TRT branch
+  costs the GPU kernel about 2% when it is off (median 791 against 810 MLUPS on `cylinder`,
+  nine alternating runs). Scenarios stay staircase unless `--walls` is given.
 
 ## References
 
+* Di Ilio, G., Chiappini, D., Ubertini, S., Bella, G. & Succi, S. (2018). Fluid flow around
+  NACA 0012 airfoil at low-Reynolds numbers with hybrid lattice Boltzmann method. *Computers &
+  Fluids* 166, 200–208 (arXiv:2006.10487).
 * Ginzburg, I. & d'Humières, D. (2003). Multireflection boundary conditions for lattice
   Boltzmann models. *Physical Review E* 68, 066614.
 * Ginzburg, I., Verhaeghe, F. & d'Humières, D. (2008). Two-relaxation-time lattice Boltzmann
