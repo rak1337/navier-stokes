@@ -2,6 +2,27 @@
 
 All notable changes to this project. Versions follow [Semantic Versioning](https://semver.org).
 
+## Unreleased
+
+### Added
+
+- **Curved bodies in the scenarios and the studio.** `nsim run --walls bouzidi|cli|cli-damped`
+  (and `--live`, the studio) builds the scenario's bodies with interpolated walls instead of
+  staircase cells, on the CPU and the GPU. The default stays `staircase`. `tests/gpu.rs` checks
+  `cylinder`, `airfoil` and `racecar` with curved walls against the CPU solver step for step.
+
+### Changed
+
+- The held-wall temperature boundary of 0.4.0 has a fast path for rows away from the walls,
+  bringing `rayleigh-benard` back to within about 3% of its 0.3.0 throughput (from about 9%).
+  Results are unchanged to the last digit.
+- `docs/verification.md` §10 compares the Rayleigh–Bénard values with Fei & Luo's own lattice
+  Boltzmann solver, which sits 0.41% below Clever & Busse at Ra = 10⁴ (this solver: 0.44%).
+  §9 records that a BGK band beside a moving wall does not remove the regularized collision's
+  wall mode.
+- The README lists `--collision` and `--walls`, and the roadmap drops TRT, which shipped in
+  0.3.0, and curved bodies in the scenarios.
+
 ## 0.4.0 (2026-12-10)
 
 ### Added

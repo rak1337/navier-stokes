@@ -100,9 +100,12 @@ impl Scalar {
             self.a.par_chunks_mut(g.nx).enumerate().for_each(|(y, row)| {
                 for (x, out) in row.iter_mut().enumerate() {
                     let k = y * g.nx + x;
-                    let lap = b[g.nb(x, y, -1, 0)] + b[g.nb(x, y, 1, 0)] + g.at(b, x, y as i64 - 1)
-                        + g.at(b, x, y as i64 + 1)
-                        - 4.0 * b[k];
+                    let (up, down) = if y > 0 && y + 1 < g.ny {
+                        (b[k - g.nx], b[k + g.nx])
+                    } else {
+                        (g.at(b, x, y as i64 - 1), g.at(b, x, y as i64 + 1))
+                    };
+                    let lap = b[g.nb(x, y, -1, 0)] + b[g.nb(x, y, 1, 0)] + up + down - 4.0 * b[k];
                     *out = b[k] + kappa * lap;
                 }
             });
@@ -173,12 +176,15 @@ impl Grid {
         let (x0, y0) = (x0 as i64, y0 as i64);
         let xa = Self::wrap(x0, self.nx, self.px);
         let xb = Self::wrap(x0 + 1, self.nx, self.px);
-        // With held walls the stencil may reach one ghost row past the grid, no further.
-        let y0 = if self.wall.is_some() { y0.clamp(-1, self.ny as i64 - 1) } else { y0 };
-        let v00 = self.at(c, xa, y0);
-        let v10 = self.at(c, xb, y0);
-        let v01 = self.at(c, xa, y0 + 1);
-        let v11 = self.at(c, xb, y0 + 1);
+        let (v00, v10, v01, v11) = if y0 >= 0 && y0 + 1 < self.ny as i64 {
+            let (ra, rb) = (y0 as usize * self.nx, (y0 as usize + 1) * self.nx);
+            (c[ra + xa], c[ra + xb], c[rb + xa], c[rb + xb])
+        } else {
+            // Past an edge: wrapped or clamped rows, or with held walls the ghost row, which the
+            // stencil may reach by one row and no further.
+            let y0 = if self.wall.is_some() { y0.clamp(-1, self.ny as i64 - 1) } else { y0 };
+            (self.at(c, xa, y0), self.at(c, xb, y0), self.at(c, xa, y0 + 1), self.at(c, xb, y0 + 1))
+        };
         let v = (v00 * (1.0 - tx) + v10 * tx) * (1.0 - ty) + (v01 * (1.0 - tx) + v11 * tx) * ty;
         let lo = v00.min(v10).min(v01).min(v11);
         let hi = v00.max(v10).max(v01).max(v11);
