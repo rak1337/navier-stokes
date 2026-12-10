@@ -245,10 +245,10 @@ pub fn racecar(p: &Params) -> Sim {
     let re = p.re.unwrap_or(1500.0);
     let mut l = Lbm::new(nx, ny, r(u * len / re), Edges::channel_down(r(u)));
     l.smagorinsky = r(p.les.unwrap_or(0.17));
-    // The pressure rise ahead of the car reaches back to the inlet. With the inlet density
-    // fixed at 1 a strongly blocked channel then receives too little flux (0.88 of it at 40%
-    // blockage); let the density float with the interior instead.
-    l.inlet_local_density = true;
+    // The inlet density stays pinned at 1. Letting it float with the interior (0.6.0 and
+    // earlier) turned the channel into a quarter-wave resonator, period 4·ny/c_s, which the
+    // start-up rang at a drag amplitude of about ±5 (docs/verification.md §11). The pinned inlet
+    // delivers 0.99 of the flux even at 39% blockage (`examples/racecar_inlet.rs`).
     let nose = [nx as f64 / 2.0 + 0.3, (1.5 * len).min(0.25 * (ny as f64 - len)).max(2.0)];
     init_uniform(&mut l, u, [0.0, 1.0]);
     let mut s = Sim::new("racecar", l, r(u), r(len));

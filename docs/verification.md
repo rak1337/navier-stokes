@@ -1580,6 +1580,59 @@ nsim run ground-effect --detail 1 --re 1000 --les 0 --walls bouzidi --steps 1000
   --every 100000 --warmup 0
 ```
 
+**The default car scenarios, with the LES filter held fixed.** The default `ground-effect` and
+`racecar` run large-eddy simulation, and the Smagorinsky viscosity (C_s·Δ)²|S| uses the cell as
+Δ. Refining the grid at a fixed C_s would narrow the filter and change the model along with the
+grid, so C_s was scaled with `--detail` (0.17 × detail). The filter then has the same width in
+car lengths on every grid, ν_t/ν is the same, and the grids solve the same filtered equations.
+Default settings otherwise, staircase walls included. Standard errors are from 0.5 L/U blocks
+over the averaging window.
+
+| `ground-effect` L (cells) | C_s | C_d | C_l | St |
+| --- | --- | --- | --- | --- |
+| 200 | 0.113 | 0.465 ± 0.021 | −1.180 ± 0.088 | 0.835 |
+| 300 (default) | 0.170 | 0.438 ± 0.015 | −1.108 ± 0.055 | 0.782 |
+| 450 | 0.255 | 0.449 ± 0.016 | −1.148 ± 0.061 | 0.841 |
+
+The three grids agree within 6% in drag and downforce, inside about two standard errors of the
+9 L/U run's mean, so the default's forces are converged to the precision that run allows.
+
+```
+nsim run ground-effect --detail 1.5 --les 0.255
+```
+
+**`racecar`: a resonance, found and removed.** The same study on `racecar` gave second-half
+drag means of 0.915, 1.001 and 0.990 at L = 137, 205 and 307 cells, but the instantaneous drag
+swung between −9 and +11 on every grid, with half-window means of 1.4 and 0.4. The swing had
+period 9 200 steps at L = 205 and 13 800 at L = 307, which is 4·n_y/c_s for the channel's
+length (9 221 and 13 835): a quarter-wave organ-pipe mode, rung by the inlet ramp and
+undamped. The race car was the only scenario whose inlet let its density float with the
+interior (`inlet_local_density`, chosen to stop a flux shortfall at strong blockage). That makes
+the inlet a velocity node and the channel a resonator, which is the trapped acoustic mode this
+project rejected for the velocity bounce-back inlet. A ramp eight times longer weakened the mode
+but left it; pinning the density at 1, as every other scenario does, removed it. The shortfall
+it was meant to stop no longer occurs: the pinned inlet delivers 0.998–1.000 of the flux at the
+default 10% blockage and 0.99 at 39%, while the floating inlet's flux swings between −0.05 and
+2.2 (`examples/racecar_inlet.rs`). From 0.6.1 the inlet is pinned.
+
+With the fix, drag follows the same history on all three grids through the start-up
+(1 L/U means 2.18, 2.19, 2.18; at 5 L/U 0.88, 0.92, 0.92). Near 6 L/U the symmetric wake
+breaks and the lift begins a slow flapping between about ±2.5, with a period of 6–8 L/U, so
+the default 9 L/U run (C_d 0.904, C_l 0.720 over its second half) cannot average it. Two runs
+of 30 L/U, averaged over 10–30 L/U with standard errors from 2 L/U blocks:
+
+| L (cells) | C_s | C_d | C_l | max \|u\| |
+| --- | --- | --- | --- | --- |
+| 137 | 0.113 | 0.948 ± 0.071 | −0.06 ± 0.49 | 2.11 U |
+| 205 (default) | 0.170 | 0.958 ± 0.058 | −0.52 ± 0.56 | 1.96 U |
+
+The drag agrees within 1%, and the lift's mean is zero within its error, as the car's symmetry
+requires.
+
+```
+nsim run racecar --warmup 0 --steps 307000 --every 307000
+```
+
 ## 12. Open items
 
 * Steady lift in 2D-1 converges at order 1.7 only. The reference lies inside its GCI of 3.6%, but
@@ -1598,10 +1651,12 @@ nsim run ground-effect --detail 1 --re 1000 --les 0 --walls bouzidi --steps 1000
 * The drag error model (§4.5) covers 2D-1 with damped CLI walls at Re = 20 only. Re enters only
   through τ − ½ = 3ŪD/Re, so the coefficients should change with Re. The model is not fitted
   for Bouzidi walls, 2D-2 or lift.
-* Only `airfoil` at Re = 1000, α = 0 has a published force to compare with (§11). The race
-  car's drag rests on the README's blockage study and a single grid check that moved C_d by
-  14%, and `ground-effect` is grid-checked only in laminar flow, so the default scenarios' forces
-  are indicative.
+* Only `airfoil` at Re = 1000, α = 0 has a published force to compare with (§11). The car
+  scenarios are grid-converged with the LES filter fixed (§11), which says the code solves its
+  model consistently, not that a 2D LES slice predicts a real car. The race car's 9 L/U default
+  run is too short for a mean lift, and the 2D-2 benchmark still uses the floating-density inlet
+  that rang the race car's channel; its validated numbers show no sign of it, but it has not
+  been checked for the mode.
 * The bounds of §8.5 and §8.7 are derived for a flat wall at rest. With flow on a curved wall
   they are checked by spectra at N ≤ 24 and by Lyapunov exponents at N = 64 and 128 (§8.6),
   not proved. The viscous cap's coefficient 8 is set from channel thresholds at widths 2–24;

@@ -1,6 +1,6 @@
 [package]
 name = "navier-stokes"
-version = "0.6.0"
+version = "0.6.1"
 edition = "2021"
 authors = ["Rakshak"]
 description = "2D lattice-Boltzmann Navier-Stokes engine with LES, obstacles, dye and thermal transport, visualisation and validation"
