@@ -7,9 +7,9 @@
 <meta name="description" content="A 2D incompressible flow solver (lattice Boltzmann, D2Q9) in Rust with a GPU studio, checked against exact solutions and published benchmarks.">
 <meta name="theme-color" content="#f4f0e7" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#11100e" media="(prefers-color-scheme: dark)">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="preload" href="/fonts/nr-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/plex-400.woff2" as="font" type="font/woff2" crossorigin>
+<style>@font-face{font-family:Newsreader;src:url(/fonts/nr-normal.woff2) format("woff2");font-weight:400 500;font-style:normal;font-display:swap}@font-face{font-family:Newsreader;src:url(/fonts/nr-italic.woff2) format("woff2");font-weight:400 500;font-style:italic;font-display:swap}@font-face{font-family:"IBM Plex Mono";src:url(/fonts/plex-400.woff2) format("woff2");font-weight:400;font-display:swap}@font-face{font-family:"IBM Plex Mono";src:url(/fonts/plex-500.woff2) format("woff2");font-weight:500;font-display:swap}</style>
 <script>
 // Appearance: auto (follows the system), light or dark. Remembered on this device; shared key with rakshak.dev's choice is per-site.
 (() => {
@@ -173,7 +173,7 @@
       <p class="lede">The studio runs on the GPU and lets you steer the flow, draw walls into it and measure every term of the momentum equation live. Batch runs write PNG, GIF and MP4, a WAV sonification of the wake and a CSV of forces.</p>
     </div>
     <div class="film">
-      <video id="film" src="/media/racecar.mp4" poster="/media/racecar-poster.jpg" autoplay muted loop playsinline preload="metadata" aria-label="An open-wheel race car seen from above, with the vortices of its wake"></video>
+      <video id="film" data-src="/media/racecar.mp4" poster="/media/racecar-poster.jpg" muted loop playsinline preload="none" aria-label="An open-wheel race car seen from above, with the vortices of its wake"></video>
       <button id="sound" type="button" aria-pressed="false">Sound on</button>
     </div>
   </div>
@@ -279,6 +279,11 @@ cargo build --release
 <script>
   // Sound toggle for the race-car film
   const v = document.getElementById('film'), b = document.getElementById('sound');
+  // The film is 6 MB: fetch it only when it comes near the screen, and play it only while it is on screen.
+  new IntersectionObserver((es) => { const on = es[0].isIntersecting;
+    if (on && !v.src) { v.src = v.dataset.src; v.preload = 'auto'; }
+    if (on && !matchMedia('(prefers-reduced-motion: reduce)').matches) v.play().catch(() => {}); else if (!on) v.pause();
+  }, { threshold: .15 }).observe(v);
   b.addEventListener('click', () => { v.muted = !v.muted; if (!v.muted) v.play(); b.textContent = v.muted ? 'Sound on' : 'Sound off'; b.setAttribute('aria-pressed', String(!v.muted)); });
 
   // Reveal on scroll
