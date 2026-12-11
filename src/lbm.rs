@@ -257,8 +257,8 @@ pub enum WallScheme {
     /// `docs/verification.md` §8.3 and §8.7.
     CliDamped,
     /// Ginzburg's MGULI (Ginzburg et al. 2008, 2023, Eq. 48): Bouzidi's q < ½ formula used for
-    /// every q plus a local correction, f_i = 2q·f*_ī(x_f) + (1 − 2q)·f*_ī(x_f + c_i)
-    /// + (1 − 2q)·n̂⁻, where n̂⁻ = ½[(f*_ī − f*_i) − (f_ī − f_i)](x_f) is the collision's change
+    /// every q plus a local correction, f_i = 2q·f*_ī(x_f) + (1 − 2q)·f*_ī(x_f + c_i) +
+    /// (1 − 2q)·n̂⁻, where n̂⁻ = ½[(f*_ī − f*_i) − (f_ī − f_i)](x_f) is the collision's change
     /// of the link's antisymmetric part. The correction makes its steady state CLI's. Its
     /// halfway weight is not 1, so it supports no staggered invariant. For comparison studies.
     Mguli,

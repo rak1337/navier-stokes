@@ -381,13 +381,13 @@ fn building(c: &mut Ctx, shape: &Shape, line: f32) {
             let at = |lx: f64, ly: f64| (cx + cs * lx - sn * ly, cy + sn * lx + cs * ly);
             let inset = 0.16;
             let (iw, ih) = (w * (1.0 - 2.0 * inset), h * (1.0 - 2.0 * inset));
-            let n = 1 + (rng.next() * 2.6) as usize;
+            let n = 1 + (rng.uniform() * 2.6) as usize;
             for _ in 0..n {
-                let (bw, bh) = (iw * (0.18 + 0.22 * rng.next()), ih * (0.18 + 0.22 * rng.next()));
-                let lx = (rng.next() - 0.5) * (iw - bw);
-                let ly = (rng.next() - 0.5) * (ih - bh);
+                let (bw, bh) = (iw * (0.18 + 0.22 * rng.uniform()), ih * (0.18 + 0.22 * rng.uniform()));
+                let lx = (rng.uniform() - 0.5) * (iw - bw);
+                let ly = (rng.uniform() - 0.5) * (ih - bh);
                 let (gx, gy) = at(lx, ly);
-                let glass = rng.next() < 0.3;
+                let glass = rng.uniform() < 0.3;
                 let unit = Shape::Rect { cx: gx, cy: gy, w: bw, h: bh, angle };
                 let o = (0.18 * bw.min(bh)) as f32 * c.scale;
                 let Some(p) = c.shape(&unit) else { continue };

@@ -17,6 +17,11 @@
 //! Choose a reference velocity `U` (keep it below ~0.1 so Mach = U·√3 stays small) and a
 //! length `L` in cells; the viscosity follows from the Reynolds number, `ν = U·L / Re`.
 
+// Lattice code loops over the Q directions and reads several per-direction tables (CX, CY, W,
+// OPP) with one index, which clippy's range-loop lint would turn into zipped iterators. Casts
+// from `Real` are no-ops in the default f32 build but needed with the `f64` feature.
+#![allow(clippy::needless_range_loop, clippy::unnecessary_cast)]
+
 /// Floating-point type of the CPU solver: `f32` by default, `f64` with the `f64` feature.
 #[cfg(not(feature = "f64"))]
 pub type Real = f32;

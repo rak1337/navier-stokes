@@ -434,7 +434,7 @@ impl Painter {
             pv.still = 0;
         }
         let resized = pv.size != size;
-        if (resized || pv.still >= 3) && (resized || view != pv.rect) {
+        if resized || (pv.still >= 3 && view != pv.rect) {
             let (w, h) = size;
             let mut pm = tiny_skia::Pixmap::new(w, h).expect("parts view size");
             let s = w as f32 / view[2].max(1e-3);

@@ -1,9 +1,12 @@
 //! Flux the `racecar` inlet delivers, with the inlet density pinned at 1 or floating with the
-//! interior, and the drag of each: the floating inlet passes the full flux into a blocked
-//! channel but makes the channel a quarter-wave resonator (docs/verification.md §11).
+//! interior. The pinned inlet passes 0.99 of the flux even at 39% blockage; the floating one
+//! makes the channel a quarter-wave resonator, and its flux swings with the mode
+//! (docs/verification.md §11).
 //!
 //! cargo run --release --example racecar_inlet            (default 10% blockage)
 //! SIZE=0.8 cargo run --release --example racecar_inlet   (39% blockage)
+// Casts from `Real` are needed with the `f64` feature; they are no-ops in the f32 build.
+#![allow(clippy::unnecessary_cast)]
 use navier_stokes::lattice::{CY, Q};
 use navier_stokes::scenarios::{build, Params};
 
