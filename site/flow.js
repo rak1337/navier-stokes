@@ -1,3 +1,12 @@
+// How hard the simulations may push this device. Lower tiers use a coarser lattice and fewer pixels;
+// a tunnel that still can't keep up steps down a tier on its own, and the last tier just holds still.
+const Q = (() => {
+  const low = (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 4;
+  const coarse = matchMedia('(pointer: coarse)').matches;
+  return { tier: low ? 2 : coarse ? 1 : 0, gpu: [{ cells: 230000, dpr: 1.5 }, { cells: 110000, dpr: 1.25 }, { cells: 55000, dpr: 1 }], cpu: [80000, 45000, 26000] };
+})();
+const fitLattice = (W, H, nx0, cells) => { let nx = nx0, ny = Math.round(nx * H / W); if (nx * ny > cells) { const k = Math.sqrt(cells / (nx * ny)); nx = Math.round(nx * k); ny = Math.round(ny * k); } return [Math.max(64, nx), Math.max(24, ny)]; };
+
 // A wind tunnel on the GPU: D2Q9 lattice Boltzmann in WebGL2, shown as ink carried by the flow.
 // Walls come from a mask (text) and/or a cylinder that follows the cursor. Returns false if the GPU can't do it.
 function gpuTunnel(root, opt) {
@@ -82,22 +91,24 @@ function gpuTunnel(root, opt) {
   gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
 
   const tex = (w, h, ifmt, fmt, type, data, filt) => {
-    const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+    const t = gl.createTexture(); owned.push(t); gl.bindTexture(gl.TEXTURE_2D, t);
     gl.texImage2D(gl.TEXTURE_2D, 0, ifmt, w, h, 0, fmt, type, data);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filt); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filt);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
     return t;
   };
-  const fbo = (ts) => { const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); ts.forEach((t, i) => gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, gl.TEXTURE_2D, t, 0)); gl.drawBuffers(ts.map((_, i) => gl.COLOR_ATTACHMENT0 + i)); return f; };
+  const fbo = (ts) => { const f = gl.createFramebuffer(); owned.push(f); gl.bindFramebuffer(gl.FRAMEBUFFER, f); ts.forEach((t, i) => gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, gl.TEXTURE_2D, t, 0)); gl.drawBuffers(ts.map((_, i) => gl.COLOR_ATTACHMENT0 + i)); return f; };
 
   const U = .1, RE = opt.re || 150, sm = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-  let W, H, NX, NY, DX, DY, sc, D, OM, A, B, dA, dB, mask, cyl = null, tgt = null, home = null, visible = true, wob = 0, shape = null;
+  let W, H, NX, NY, DX, DY, sc, sc0, D, OM, A, B, dA, dB, mask, cyl = null, tgt = null, home = null, visible = true, wob = 0, shape = null, warm = 0, held = false, owned = [];
 
   function setup() {
-    const dpr = Math.min(devicePixelRatio || 1, 1.5);
+    const T = Q.gpu[Q.tier], dpr = Math.min(devicePixelRatio || 1, T.dpr);
+    owned.forEach((o) => (o instanceof WebGLTexture ? gl.deleteTexture(o) : gl.deleteFramebuffer(o))); owned = [];
     W = cv.clientWidth; H = cv.clientHeight; cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
     if (lc) { lc.width = Math.round(W * Math.min(devicePixelRatio || 1, 2)); lc.height = Math.round(H * Math.min(devicePixelRatio || 1, 2)); }
-    NX = Math.round(Math.max(260, Math.min(640, W / 2.4))); NY = Math.round(NX * H / W); sc = W / NX;
+    const nx0 = Math.round(Math.max(260, Math.min(640, W / 2.4))); sc0 = W / nx0;
+    [NX, NY] = fitLattice(W, H, nx0, T.cells); sc = W / NX;
     DX = NX; DY = NY;
     const narrow = W < 860;
     // Walls from text, if any (drawn y-down, uploaded y-up).
@@ -133,7 +144,8 @@ function gpuTunnel(root, opt) {
     dA = mkd(); dB = mkd();
     const re = root.querySelector('[data-re]'); if (re) re.textContent = RE;
     drawLetters();
-    for (let s = 0; s < 600; s++) step(); for (let s = 0; s < 60; s++) { for (let k = 0; k < 5; k++) step(); advect(5); }
+    // Spin-up happens a slice per frame in the loop (it used to be ~900 passes in one go, which froze weak GPUs).
+    warm = Math.round(600 * NX / 640) + 300; held = false; if (!cv.style.opacity) cv.style.opacity = 0;
   }
 
   function drawLetters() {
@@ -171,7 +183,7 @@ function gpuTunnel(root, opt) {
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, dA.t); gl.uniform1i(pr.u('D'), 0);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, A.t[2]); gl.uniform1i(pr.u('F2'), 1);
     gl.uniform2i(pr.u('N'), NX, NY); gl.uniform2f(pr.u('R'), cv.width, cv.height); cylU(pr);
-    gl.uniform1f(pr.u('K'), Math.round(NY / (opt.gap || 6))); gl.uniform1f(pr.u('LW'), .032);
+    gl.uniform1f(pr.u('K'), Math.round(H / sc0 / (opt.gap || 6))); gl.uniform1f(pr.u('LW'), .032);
     gl.uniform3fv(pr.u('PAPER'), PAPER); gl.uniform3fv(pr.u('INK'), INK); gl.uniform3fv(pr.u('HOT'), HOT);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
@@ -184,15 +196,24 @@ function gpuTunnel(root, opt) {
   new IntersectionObserver((es) => { visible = es[0].isIntersecting; }).observe(root);
   paint(); setup();
   let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if (Math.abs(cv.clientWidth - W) > 40 || Math.abs(cv.clientHeight - H) > 120) setup(); }, 250); });
-  const fpsEl = root.querySelector('[data-fps]'); let fr = 0, ft = performance.now();
+  const fpsEl = root.querySelector('[data-fps]'); let fr = 0, ft = performance.now(), last = 0, due = 0, slow = 0, seen = 0;
   const loop = (now) => {
     requestAnimationFrame(loop);
-    if (!visible || document.hidden) return;
-    if (!reduce) { for (let s = 0; s < 4; s++) step(); advect(4); }
+    if (!visible || document.hidden || held) { last = 0; return; }
+    if (warm > 0) { // a slice of spin-up per frame; the fade-in hides the start
+      const n = Math.min(warm, [36, 24, 14][Q.tier]); for (let s = 0; s < n; s++) { step(); if (warm - s <= 300 && (warm - s) % 5 === 0) advect(5); }
+      warm -= n; if (warm === 0) { show(); cv.style.transition = 'opacity .9s'; cv.style.opacity = 1; if (reduce) held = true; } return;
+    }
+    const dt = last ? Math.min(now - last, 50) : 16.7; last = now;
+    // Same on-screen speed whatever the refresh rate or lattice size: 4 steps per 60 Hz frame at the original scale.
+    due += 4 * (dt / 16.7) * (sc0 / sc); let n = Math.min(Math.floor(due), 8); due -= n;
+    for (let s = 0; s < n; s++) step(); if (n) advect(n);
     show();
+    // Can't keep up? Step down a tier (coarser lattice, fewer pixels); at the last tier, hold the current frame.
+    seen++; if (dt > 26) slow++;
+    if (seen >= 45) { if (slow > 30) { if (Q.tier < 2) { Q.tier++; setup(); } else held = true; } seen = slow = 0; }
     fr++; if (now - ft > 1000) { if (fpsEl) fpsEl.textContent = Math.round(fr * 1000 / (now - ft)); fr = 0; ft = now; }
   };
   requestAnimationFrame(loop);
   return true;
 }
-
