@@ -191,14 +191,14 @@ fn r(v: f64) -> Real {
 fn streaks_left(nx: usize, ny: usize, band: usize) -> Scalar {
     let mut d = Scalar::new(nx, ny);
     d.decay = 0.9998;
-    d.fix(|x, y| (x < 2).then(|| if (y / band) % 2 == 0 { 1.0 } else { 0.0 }));
+    d.fix(|x, y| (x < 2).then(|| if (y / band).is_multiple_of(2) { 1.0 } else { 0.0 }));
     d
 }
 
 fn streaks_top(nx: usize, ny: usize, band: usize) -> Scalar {
     let mut d = Scalar::new(nx, ny);
     d.decay = 0.9998;
-    d.fix(|x, y| (y < 2).then(|| if (x / band) % 2 == 0 { 1.0 } else { 0.0 }));
+    d.fix(|x, y| (y < 2).then(|| if (x / band).is_multiple_of(2) { 1.0 } else { 0.0 }));
     d
 }
 
@@ -415,7 +415,7 @@ pub fn cavity(p: &Params) -> Sim {
     l.smagorinsky = r(p.les.unwrap_or(0.0));
     let mut s = Sim::new("cavity", l, r(u), n as Real);
     let mut d = Scalar::new(n, n);
-    d.fill(|_, y| if (y * 12 / n) % 2 == 0 { 1.0 } else { 0.0 });
+    d.fill(|_, y| if (y * 12 / n).is_multiple_of(2) { 1.0 } else { 0.0 });
     s.dye = Some(d);
     s.default_steps = 200_000;
     s.default_every = 500;
@@ -518,7 +518,7 @@ pub fn rayleigh_benard(p: &Params) -> Sim {
     t.periodic_x = true;
     t.diffusivity = r(kappa);
     let mut rng = Lcg(42);
-    let noise: Vec<f64> = (0..nx * ny).map(|_| rng.next() - 0.5).collect();
+    let noise: Vec<f64> = (0..nx * ny).map(|_| rng.uniform() - 0.5).collect();
     t.fill(|x, y| r((y as f64 + 0.5) / h + 0.02 * noise[y * nx + x]));
     t.wall_y = Some([0.0, 1.0]);
     let mut s = Sim::new("rayleigh-benard", l, r(uff), r(h));

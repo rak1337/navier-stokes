@@ -3,6 +3,8 @@
 //! U, after `steps` steps. Reproduces the known issue of the regularized collision near τ = ½.
 //!
 //!     cargo run --release --example moving_wall_rbgk -- [nu] [steps]
+// Casts from `Real` are needed with the `f64` feature; they are no-ops in the f32 build.
+#![allow(clippy::unnecessary_cast)]
 use navier_stokes::lbm::{Boundary, Collision, Edges, Lbm};
 
 fn main() {

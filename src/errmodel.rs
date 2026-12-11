@@ -304,7 +304,7 @@ pub fn cheapest(m: &Model, target: f64, d_min: usize, d_max: usize, l_min: f64, 
             // For fixed D and Λ the cost falls with Ū, so take the largest Ū that meets the target.
             if let Some(&u) = us.iter().rev().find(|&&u| m.predict(d, u, l).abs() <= target) {
                 let work = (d as f64).powi(3) / u;
-                if best.as_ref().map_or(true, |b| work < b.2) {
+                if best.as_ref().is_none_or(|b| work < b.2) {
                     best = Some((Point { d, u, collision: trt(l) }, m.predict(d, u, l), work));
                 }
             }

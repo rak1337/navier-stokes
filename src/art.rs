@@ -65,6 +65,9 @@ fn smoothstep(a: f32, b: f32, x: f32) -> f32 {
 /// Which equation term is highlighted in the header, if any.
 pub type Highlight = Option<u8>;
 
+/// The rendered equation header: its text, its pixels, and the boxes of its tagged terms.
+type HeaderCache = (String, Pixmap, Vec<(u8, Rect)>);
+
 pub struct Art {
     fonts: Option<Fonts>,
     /// Draw the equations above the flow.
@@ -81,7 +84,7 @@ pub struct Art {
     pub term_boxes: Vec<(u8, Rect)>,
     w_scale: Option<f32>,
     f_scale: Option<f32>,
-    header_cache: Option<(String, Pixmap, Vec<(u8, Rect)>)>,
+    header_cache: Option<HeaderCache>,
 }
 
 impl Default for Art {

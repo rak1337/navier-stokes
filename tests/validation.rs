@@ -1,4 +1,6 @@
 //! Solver accuracy against exact and benchmark solutions. Run with `cargo test --release`.
+// Casts from `Real` are needed with the `f64` feature; they are no-ops in the f32 build.
+#![allow(clippy::unnecessary_cast)]
 
 use navier_stokes::validation;
 

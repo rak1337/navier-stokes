@@ -277,6 +277,7 @@ impl Typesetter<'_> {
 
     /// Draw `n` with its baseline-left at (x, y). Tagged terms are recorded in `boxes`, and
     /// drawn in `hi.1` when their id equals `hi.0`.
+    #[allow(clippy::too_many_arguments)]
     pub fn draw(
         &self,
         pm: &mut Pixmap,
@@ -405,6 +406,7 @@ impl Typesetter<'_> {
     }
 
     /// Draw `n` centred horizontally on `cx` with its baseline at `y`.
+    #[allow(clippy::too_many_arguments)]
     pub fn draw_centered(
         &self,
         pm: &mut Pixmap,

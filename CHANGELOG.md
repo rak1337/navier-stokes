@@ -2,6 +2,25 @@
 
 All notable changes to this project. Versions follow [Semantic Versioning](https://semver.org).
 
+## 0.6.2 (2026-12-11)
+
+### Added
+
+- **The 2D-2 benchmark inlet is checked for the race car's resonance**
+  (`examples/benchmark_inlet.rs`, `docs/verification.md` §11). Its floating-density inlet
+  carries a weak organ-pipe mode, about 0.02 in C_d (0.7% of C_d,max), while a pinned inlet
+  would remove it but lose 1–2% of the flow and move St by 3–6%, so the benchmark keeps it.
+- The paper and `CITATION.cff` carry the author's ORCID iD; the paper's affiliation is set.
+
+### Changed
+
+- `cargo clippy --all-targets` is clean, in the default and the `f64` build (58 warnings
+  before). Two lints are allowed crate-wide with a reason: indexing several per-direction
+  tables by one loop variable, and casts from `Real` that the `f64` build needs. `Lcg::next` is
+  renamed `Lcg::uniform`.
+- CI's Linux jobs run on `ubuntu-24.04` instead of `ubuntu-latest`, whose move to 26.04 broke
+  the package install once.
+
 ## 0.6.1 (2026-12-11)
 
 ### Fixed

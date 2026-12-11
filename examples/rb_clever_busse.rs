@@ -10,6 +10,8 @@
 //! (4 is the `rayleigh-benard` scenario's default); STEPS, a step count instead of free-fall
 //! times; WINDOW, the fraction of the run averaged (default 0.25, the last quarter); U, the
 //! free-fall velocity in lattice units (default 0.05).
+// Casts from `Real` are needed with the `f64` feature; they are no-ops in the f32 build.
+#![allow(clippy::unnecessary_cast)]
 use navier_stokes::scenarios::{rayleigh_benard, Params};
 
 fn env<T: std::str::FromStr>(k: &str) -> Option<T> {

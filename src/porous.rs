@@ -197,7 +197,7 @@ pub fn superficial(l: &Lbm) -> f64 {
 /// Step `l` under the ramped force until the residual reaches the tolerance, the run fails, or
 /// the step limit. The force is left at full strength.
 pub fn drive(l: &mut Lbm, d: &Drive) -> Outcome {
-    assert!(d.check % 2 == 0 && d.check >= 2);
+    assert!(d.check.is_multiple_of(2) && d.check >= 2);
     let t0 = Instant::now();
     let m0 = l.mass();
     let correct = correct_every();

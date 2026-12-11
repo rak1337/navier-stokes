@@ -210,11 +210,10 @@ fn start(ui: &mut egui::Ui, eqs: &mut Eqs, live: &Live, out: &mut Vec<Action>) {
         });
     }
     ui.add_space(6.0);
-    if live.scenario != "cylinder" {
-        if ui.button("Start with the classic: flow past a cylinder at Re 150").clicked() {
+    if live.scenario != "cylinder"
+        && ui.button("Start with the classic: flow past a cylinder at Re 150").clicked() {
             out.push(Action::Try(Try { scenario: "cylinder", re: Some(150.0), ..Default::default() }));
         }
-    }
     note(ui, "Text too small or too large? Use the Aa slider in the top bar, or ⌘+ / ⌘−.");
 }
 
@@ -246,9 +245,14 @@ fn equations(ui: &mut egui::Ui, eqs: &mut Eqs) {
     p(ui, "In 2D, spin is only carried along by the flow and smeared out by viscosity; it is never created inside the fluid. All of it is born at walls, in the thin boundary layers, and then shed into the wake. That is exactly what the Vorticity view shows: gold and steel sheets peel off the body and roll up.");
 }
 
+/// A term card: its tag, name, typeset form, plain form, meaning and an everyday picture.
+type TermCard = (u8, &'static str, fn() -> Node, &'static str, &'static str, &'static str);
+/// A dimensionless number: name, typeset form, plain form, meaning and live value.
+type NumberRow = (&'static str, fn() -> Node, &'static str, &'static str, String);
+
 fn each_term(ui: &mut egui::Ui, eqs: &mut Eqs, live: &Live, out: &mut Vec<Action>) {
     p(ui, "Each term is a different physical effect. The solver never computes them separately, but the studio measures each one on the running field so you can see where it matters. Paint one to colour the flow by it: gold where it pushes the fluid along its motion, steel where it brakes it.");
-    let cards: [(u8, &str, fn() -> Node, &str, &str, &str); 6] = [
+    let cards: [TermCard; 6] = [
         (term::DUDT, "local acceleration", || d(u(), i("t")), "∂u/∂t", "How fast the velocity at one fixed point changes. Zero in a steady flow.", "Standing on a bridge watching the river: if the current at your spot pulses, that is ∂u/∂t. In a vortex street it flips sign every half period behind the body."),
         (term::ADVECTION, "advection (inertia)", || row(vec![u(), op("·"), t("∇"), u()]), "u·∇u", "The flow carrying its own momentum from one place to another. It is velocity times velocity: the one nonlinear term, and the source of all the complexity.", "A leaf speeding up as the river narrows. It wraps the wake into vortices, steepens gradients, and passes energy from large eddies to small ones (the cascade)."),
         (term::PRESSURE, "pressure gradient", || row(vec![frac(t("1"), i("ρ")), t("∇"), i("p")]), "(1/ρ)∇p", "Fluid is pushed from high pressure to low. Pressure is the enforcer of incompressibility: it rises where flow would pile up and drops where it would empty out.", "Air piles up in front of a car (high pressure, slows it) and is sucked into the low-pressure cores of vortices. Lift on a wing is this term integrated over its surface."),
@@ -306,7 +310,7 @@ fn numbers(ui: &mut egui::Ui, eqs: &mut Eqs, live: &Live, out: &mut Vec<Action>)
     }
     note(ui, "The studio's flows are 2D, so the 3D turbulence above Re ≈ 190 appears as 2D eddies; the large-scale picture holds, the details do not.");
     h(ui, "The other numbers");
-    let rows: [(&str, fn() -> Node, &str, &str, String); 6] = [
+    let rows: [NumberRow; 6] = [
         ("Mach", || row(vec![i("Ma"), op("="), frac(i("U"), sub(i("c"), i("s")))]), "Ma = U/c_s", "Speed over the speed of sound. Incompressible flow needs Ma ≪ 1; the lattice keeps it below 0.17.", format!("{:.3}", live.ma)),
         ("Strouhal", || row(vec![i("St"), op("="), frac(row(vec![i("f"), i("L")]), i("U"))]), "St = fL/U", "Shedding frequency, made dimensionless. About 0.2 for almost any bluff body over a huge range of Re.", live.st.map_or("–".into(), |v| format!("{v:.3}"))),
         ("Drag", || row(vec![sub(i("C"), i("d")), op("="), frac(sub(i("F"), i("d")), row(vec![frac(t("1"), t("2")), i("ρ"), sup(i("U"), t("2")), i("L")]))]), "C_d = F_d / (½ρU²L)", "Force along the stream, divided by the dynamic pressure times the size.", if live.has_forces { format!("{:+.3}", live.cd) } else { "–".into() }),

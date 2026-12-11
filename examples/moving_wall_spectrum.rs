@@ -5,6 +5,8 @@
 //! `SHOW=1` prints the mode's density and momentum per cell. Use the f64 build:
 //!
 //!     cargo run --release --no-default-features --features f64 --example moving_wall_spectrum -- <nu> <U> <collision> [nx] [ny]
+// Casts from `Real` are needed with the `f64` feature; they are no-ops in the f32 build.
+#![allow(clippy::unnecessary_cast)]
 use navier_stokes::lattice::{CXR, CYR, Q};
 use navier_stokes::lbm::{Boundary, Collision, Edges, Lbm};
 

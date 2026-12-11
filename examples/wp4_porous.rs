@@ -52,6 +52,7 @@ fn settings(force: f64, l: usize, tau: f64, max_steps: u64) -> Drive {
     Drive { force, ramp, tol: 1e-10, max_steps, check: 200 }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn one(p: &Pack, phi: f64, l: usize, tau: f64, re: f64, w: Walls, k0: f64, max_steps: u64) -> (Outcome, f64, f64) {
     let force = force_for(p, l, tau, re, k0);
     let mut lbm = setup(p, l, w, Collision::Trt { magic: LAMBDA as _ }, tau);
@@ -66,6 +67,7 @@ fn one(p: &Pack, phi: f64, l: usize, tau: f64, re: f64, w: Walls, k0: f64, max_s
 
 const HEADER: &str = "phi,L,d,tau,re_target,wall,force,steps,converged,healthy,residual,min_residual,stagger,residual_steps,seed,u_s,u_max,re,k_over_d2,seconds,mlups";
 
+#[allow(clippy::too_many_arguments)]
 fn row(phi: f64, l: usize, p: &Pack, tau: f64, re: f64, w: Walls, k0: f64, o: &Outcome, k: f64, re_out: f64) -> String {
     let force = force_for(p, l, tau, re, k0);
     let mlups = (l * l) as f64 * o.steps as f64 / o.seconds / 1e6;

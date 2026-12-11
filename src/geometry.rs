@@ -452,12 +452,12 @@ pub fn city_blocks(nx: usize, ny: usize, x0: f64, x1: f64, size: f64, seed: u64,
     while x < x1 {
         let mut y = pitch * 0.6;
         while y < ny as f64 - pitch * 0.5 {
-            if rng.next() > 1.0 - density {
-                let w = size * (0.55 + 0.6 * rng.next());
-                let h = size * (0.55 + 0.6 * rng.next());
-                let jx = (rng.next() - 0.5) * size * 0.4;
-                let jy = (rng.next() - 0.5) * size * 0.4;
-                let angle = if rng.next() < 0.25 { (rng.next() - 0.5) * 0.8 } else { 0.0 };
+            if rng.uniform() > 1.0 - density {
+                let w = size * (0.55 + 0.6 * rng.uniform());
+                let h = size * (0.55 + 0.6 * rng.uniform());
+                let jx = (rng.uniform() - 0.5) * size * 0.4;
+                let jy = (rng.uniform() - 0.5) * size * 0.4;
+                let angle = if rng.uniform() < 0.25 { (rng.uniform() - 0.5) * 0.8 } else { 0.0 };
                 v.push(Shape::Rect { cx: x + jx, cy: y + jy, w, h, angle });
             }
             y += pitch;
@@ -473,7 +473,7 @@ pub struct Lcg(pub u64);
 
 impl Lcg {
     /// Uniform in [0, 1).
-    pub fn next(&mut self) -> f64 {
+    pub fn uniform(&mut self) -> f64 {
         self.0 = self.0.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
         (self.0 >> 11) as f64 / (1u64 << 53) as f64
     }

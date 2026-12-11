@@ -135,7 +135,7 @@ pub fn ghia_error(sim: &Sim) -> Option<f64> {
     let n = l.ny;
     let u = sim.u_ref as f64;
     // Profile at the centre column (average the two middle columns for even nx).
-    let (c0, c1) = if l.nx % 2 == 0 { (l.nx / 2 - 1, l.nx / 2) } else { (l.nx / 2, l.nx / 2) };
+    let (c0, c1) = if l.nx.is_multiple_of(2) { (l.nx / 2 - 1, l.nx / 2) } else { (l.nx / 2, l.nx / 2) };
     // Points (y_from_bottom, u/U) including the walls.
     let mut prof: Vec<(f64, f64)> = vec![(0.0, 0.0)];
     for j in (0..n).rev() {

@@ -140,7 +140,7 @@ pub struct Outcome {
 
 /// Build the channel, cylinder and inflow for a case.
 pub fn setup(c: &Case) -> Sim {
-    assert!(c.d >= 10 && c.d % 10 == 0, "D must be a multiple of 10 cells");
+    assert!(c.d >= 10 && c.d.is_multiple_of(10), "D must be a multiple of 10 cells");
     assert!(1.5 * c.u_mean <= 0.1 + 1e-12, "peak inflow 1.5 Ū must stay at or below 0.1");
     let d = c.d as f64;
     let ny = c.d * 41 / 10;

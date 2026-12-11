@@ -1633,6 +1633,27 @@ requires.
 nsim run racecar --warmup 0 --steps 307000 --every 307000
 ```
 
+**The Schäfer–Turek 2D-2 inlet.** The benchmark's inlet also lets its density float, because
+the channel carries a pressure drop. Is it ringing too? `examples/benchmark_inlet.rs` runs
+2D-2 (Re 100, Bouzidi walls, 10 convective times of warm-up, then 12 measured) with the
+density floating and pinned at 1. It reports the flux a quarter of the way down the channel
+and the drag's amplitude at the channel's quarter-wave frequency f_a = c_s/(4 n_x) and at 2 f_a,
+where an organ-pipe mode has no component:
+
+| D | inlet | flux / Ū H | C_d at f_a | C_d at 2 f_a | St |
+| --- | --- | --- | --- | --- | --- |
+| 20 | floating | 1.001 ± 0.009 | 1.9e-2 | 5.7e-3 | 0.296 |
+| 20 | pinned | 0.980 | 6.0e-3 | 3.4e-3 | 0.277 |
+| 40 | floating | 1.000 ± 0.009 | 2.1e-2 | 9.0e-4 | 0.305 |
+| 40 | pinned | 0.990 | 5.9e-3 | 3.5e-4 | 0.296 |
+
+The floating inlet does carry the mode, but weakly: about 0.02 in C_d, 0.7% of C_d,max and
+well inside the benchmark's 4% band, and it does not shrink with refinement. The pinned inlet
+removes it but delivers 1–2% too little flow, which moves the Strouhal number by 3–6%. The
+benchmark keeps its floating inlet. (C_l,max in these runs, 0.4–0.5, is below the benchmark's
+because 10 convective times do not bring the shedding to full amplitude; the comparison is
+between inlets, not with the reference.)
+
 ## 12. Open items
 
 * Steady lift in 2D-1 converges at order 1.7 only. The reference lies inside its GCI of 3.6%, but
@@ -1654,9 +1675,9 @@ nsim run racecar --warmup 0 --steps 307000 --every 307000
 * Only `airfoil` at Re = 1000, α = 0 has a published force to compare with (§11). The car
   scenarios are grid-converged with the LES filter fixed (§11), which says the code solves its
   model consistently, not that a 2D LES slice predicts a real car. The race car's 9 L/U default
-  run is too short for a mean lift, and the 2D-2 benchmark still uses the floating-density inlet
-  that rang the race car's channel; its validated numbers show no sign of it, but it has not
-  been checked for the mode.
+  run is too short for a mean lift. The 2D-2 benchmark's floating-density inlet carries a weak
+  organ-pipe mode (about 0.02 in C_d, §11); an inlet that absorbs sound while keeping the flux
+  would remove it.
 * The bounds of §8.5 and §8.7 are derived for a flat wall at rest. With flow on a curved wall
   they are checked by spectra at N ≤ 24 and by Lyapunov exponents at N = 64 and 128 (§8.6),
   not proved. The viscous cap's coefficient 8 is set from channel thresholds at widths 2–24;
