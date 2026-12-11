@@ -50,24 +50,42 @@ size fall together.
 **Metric.** The relative L2 norm of the velocity error over the whole field, against the exact
 solution at the final time. The observed order between grids N and 2N is p = log₂(e_N / e_2N).
 
-| N | u₀ | steps | L2 error (f32) | order | L2 error (f64) | order |
-| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 16 | 0.0800 | 67 | 2.215e-2 | – | 2.215e-2 | – |
-| 32 | 0.0400 | 270 | 5.485e-3 | 2.01 | 5.485e-3 | 2.01 |
-| 64 | 0.0200 | 1 079 | 1.373e-3 | 2.00 | 1.375e-3 | 2.00 |
-| 128 | 0.0100 | 4 315 | 3.160e-4 | 2.12 | 3.417e-4 | 2.01 |
-| 256 | 0.0050 | 17 260 | 5.707e-4 | (floor) | 8.541e-5 | 2.00 |
+| N | u₀ | steps | L2 (f32, f_i) | L2 (f32, f_i − w_i) | order | L2 (f64) | order |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 16 | 0.0800 | 67 | 2.215e-2 | 2.215e-2 | – | 2.215e-2 | – |
+| 32 | 0.0400 | 270 | 5.485e-3 | 5.483e-3 | 2.01 | 5.485e-3 | 2.01 |
+| 64 | 0.0200 | 1 079 | 1.371e-3 | 1.365e-3 | 2.01 | 1.375e-3 | 2.00 |
+| 128 | 0.0100 | 4 315 | 3.146e-4 | 3.009e-4 | 2.18 | 3.417e-4 | 2.01 |
+| 256 | 0.0050 | 17 260 | 5.699e-4 | 7.860e-5 | 1.94 | 8.541e-5 | 2.00 |
+| 512 | 0.0025 | 69 039 | 8.270e-3 | 7.086e-4 | (floor) | 2.139e-5 | 2.00 |
 
-**Reading.** The scheme is second order, as the Chapman–Enskog analysis predicts. In 32-bit
-floats the error stops falling near 3·10⁻⁴: at N = 256 each step changes the populations by
-less than the round-off of a 32-bit number, and those errors build up over 17 000 steps. In
-64-bit floats the order stays at 2.00 to the finest grid. The 32-bit build is therefore fine for
-errors down to about 10⁻³, which covers every scenario in the program; the 64-bit build is for
-convergence studies.
+The orders are those of the f_i − w_i column and of f64.
+
+**Reading.** The scheme is second order, as the Chapman–Enskog analysis predicts, and in 64-bit
+floats the order stays at 2.00 to the finest grid. 32-bit floats stop it at a round-off floor.
+
+Until 0.6.5 the solver stored f_i, which is w_i plus a deviation of order u. A 32-bit float then
+spends most of its 24 bits on the constant w_i, and the error stopped falling between N = 128 and
+256 (the f_i column). The solver now stores f_i − w_i, as Lehmann et al. (2022) recommend, and
+works in δρ = ρ − 1, so that nothing small is added to 1 and rounded. One more step mattered.
+ρ and 1/ρ still round to within 6·10⁻⁸ of 1, so u = j/ρ (j the momentum) carries a relative
+error of that size, and since the Taylor–Green density changes slowly it is the same in a cell
+from step to step. In the equilibrium's linear term ρ·3c_i·u it made the collision gain or lose
+that fraction of the momentum every step, and the error built up. The equilibrium now takes
+3c_i·j for that term, which conserves the momentum exactly; u enters only the quadratic terms.
+With the shift alone the N = 256 error was 3.3·10⁻⁴; with this step too it is 7.9·10⁻⁵. Computing
+u = j − j·δρ/ρ instead gave the same accuracy but cost 9% of CPU throughput; the momentum form
+costs nothing measurable (§7).
+
+The 32-bit error now follows the 64-bit error to N = 256 and stops at N = 512. There a population
+changes by about 5·10⁻⁶ of its deviation per step, about forty units in the last place of an f32,
+and rounding each stored value (half a unit) is about 1% of that change. Storing f_i − w_i cannot help
+with that. The 32-bit build is therefore good for errors down to about 10⁻⁴; the 64-bit build is
+for convergence studies finer than that.
 
 ```bash
-nsim study taylor-green -o out/study-tg
-cargo run --release --no-default-features --features f64 -- study taylor-green -o out/study-tg64
+nsim study taylor-green --n 16,32,64,128,256,512 -o out/study-tg
+cargo run --release --no-default-features --features f64 -- study taylor-green --n 16,32,64,128,256,512 -o out/study-tg64
 ```
 
 ## 3. Forced channel at several relaxation times
@@ -227,8 +245,25 @@ at D = 40, and the lift is another factor 500 below the drag. The drag and Δp a
 (the 32-bit and 64-bit values agree to 10⁻⁵). One more effect follows: in 32-bit floats the drag's
 change per convective time does not fall below about 10⁻⁵, so the 10⁻⁷ stopping test is met only
 by chance or the run reaches its cap. That, not the staircase surface, is why the 32-bit staircase
-runs at D = 20 and 40 used to end at the cap. Storing f_i − w_i instead of f_i keeps those digits
-in 32-bit floats (Lehmann et al. 2022) and is on the roadmap.
+runs at D = 20 and 40 used to end at the cap.
+
+**Since 0.6.5 the 32-bit build stores f_i − w_i** (Lehmann et al. 2022; §2 gives the details),
+and the 32-bit study now gives the 64-bit lift to 1·10⁻⁵ and drag to 2·10⁻⁵. The same Bouzidi
+study in 32-bit floats, before and after:
+
+| D | C_d (f_i) | C_l (f_i) | steps (f_i) | C_d (f_i − w_i) | C_l (f_i − w_i) | steps (f_i − w_i) | C_l (64-bit) |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 10 | 5.8329 | 0.01430 | 28 891 | 5.8325 | 0.01424 | 20 040 | 0.01425 |
+| 20 | 5.6284 | 0.01197 | 133 400 | 5.6283 | 0.01196 | 102 051 | 0.01196 |
+| 40 | 5.5851 | 0.01109 | 336 042 | 5.5849 | 0.01125 | 274 701 | 0.01125 |
+
+Every run now stops on the 10⁻⁷ test, and the Richardson lift is p = 1.69, 0.010937 (+2.99%),
+GCI 3.53%, against the 64-bit 1.68, 0.01093, 3.6% (the unshifted 32-bit study gave p = 1.39 and
+a GCI of 6.2%). The 64-bit build is still the one to use for grids finer than D = 40.
+
+```bash
+nsim study cylinder --d 10,20,40 --walls bouzidi -o out/study-cyl
+```
 
 ### 4.3 The effect of τ at a fixed grid
 
@@ -386,6 +421,12 @@ without rendering or output. The GPU solver runs 400–609 MLUPS on the same mac
 curved-wall rules to the GPU kernel did not change its speed on `cylinder` (staircase walls): nine
 alternating 40 000-step runs had medians of 830 MLUPS before (788 to 851) and 810 after (800 to
 846), measured with the `preview` test of `tests/gpu.rs`, which also draws the picture.
+
+Storing f_i − w_i (0.6.5, §2) costs nothing measurable. `examples/kernel_bench.rs` at its
+defaults, eight alternating pairs of 3 × 400 steps: median 189 MLUPS against 193 before, a median
+paired change of −0.8%, inside the noise (−7% to +1%). A first version that computed
+u = j − j·δρ/ρ cost 9% in the same test. On the GPU (race car, `NOPARTS=1`, three alternating
+runs) the medians are 860 and 856 MLUPS.
 
 ```bash
 nsim run cylinder --steps 20000 --warmup 0 --every 20000 -o out/bench
@@ -656,7 +697,8 @@ NSIM_MMS_LYAP=1 NSIM_MMS_TRACE=1 NSIM_MMS_MAX_STEPS=30000 target/f64/release/nsi
 ```
 
 `tests/validation.rs` checks the τ-independence in 32-bit floats, where round-off stops every
-wall rule's residual near 5e-6.
+wall rule's residual near 1.5e-7 (5e-6 before the populations were stored as f_i − w_i, §2). The
+L2 error at N = 32, τ = 0.55 is then within 1·10⁻⁶ (relative) of its 64-bit value.
 
 ### 8.4 Unsteady flow: the 2D-2 cylinder
 
@@ -1665,8 +1707,9 @@ while ρ_in is still up to ~6·10⁻⁸/α away, which at α·n_x = 0.05 and D =
 ρ_in − 1 as an integer count of 2⁻³⁰ with the remainder carried forward, so it cannot stall
 either; a two-sum in f32 pairs did stall, because Metal compiles with fast math and drops its
 correction term. On a 60 × 12 channel at α = 2·10⁻⁴, run 60 000 steps to a steady state, the
-GPU and CPU populations agree to 4.2·10⁻⁷, against 2.4·10⁻⁷ without the filter and 7.5·10⁻⁵
-with the two-sum (`tests/gpu.rs`). With α·n_x = 0.2 and the same 10 convective times:
+GPU and CPU populations agree to 2.2·10⁻⁸ (`tests/gpu.rs`). With unshifted populations (before
+0.6.5, §2) they agreed to 4.2·10⁻⁷, against 2.4·10⁻⁷ without the filter and 7.5·10⁻⁵ with the
+two-sum. With α·n_x = 0.2 and the same 10 convective times:
 
 | D | inlet | flux / Ū H | C_d at f_a | C_d at 2 f_a | St |
 | --- | --- | --- | --- | --- | --- |
@@ -1703,8 +1746,6 @@ D=20 WARMUP=40 MODES=floating,filtered:0.2,filtered:0.05 cargo run --release --e
 
 * Steady lift in 2D-1 converges at order 1.7 only. The reference lies inside its GCI of 3.6%, but
   a D = 80 grid would narrow that bar (§4.2).
-* In 32-bit floats the steady lift and the drag residual sit on a round-off floor (§4.2). Storing
-  f_i − w_i would lower it.
 * 2D-2 at D = 80 with TRT agrees with FEATFLOW's level 6 on the whole lift cycle (C_l,max to
   0.07%, C_l,min to 0.09%, midpoint to 1e-4) and is 0.14–0.41% above it in drag (§8.4). Nothing
   finer than D = 80 has been run, and FEATFLOW's own drag has not settled.
@@ -1738,10 +1779,11 @@ D=20 WARMUP=40 MODES=floating,filtered:0.2,filtered:0.05 cargo run --release --e
   rules with each other, not with a reference.
 * The GPU solver has Bouzidi, CLI and damped CLI walls and the shaped inlet, and
   `tests/gpu.rs` checks each against the CPU solver step for step: on the 2D-2 channel at D = 10
-  (populations within 8e-7 after 400 steps) and on `cylinder`, `airfoil` and `racecar` built with
-  `--walls` (within 1.1e-6 after 200 steps). Since 0.6.0 it also runs TRT, checked the same
-  way on `cylinder`, `racecar` (with LES), `rayleigh-benard` (buoyancy forcing) and the 2D-2
-  channel with damped CLI walls: populations within 3.3e-6 after 200–400 steps. The TRT branch
+  and on `cylinder`, `airfoil` and `racecar` built with `--walls`, and since 0.6.0 with TRT on
+  `cylinder`, `racecar` (with LES), `rayleigh-benard` (buoyancy forcing) and the 2D-2 channel
+  with damped CLI walls. Since both store f_i − w_i (0.6.5), the populations agree to within
+  2.2e-9 on the 2D-2 channel after 400 steps and 1.6e-8 on the scenarios after 200–300 steps;
+  before, the figures were 8e-7 to 3.3e-6, mostly the round-off of storing values near w_i. The TRT branch
   costs the GPU kernel about 2% when it is off (median 791 against 810 MLUPS on `cylinder`,
   nine alternating runs). Scenarios stay staircase unless `--walls` is given.
 

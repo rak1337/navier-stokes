@@ -409,11 +409,13 @@ drag error grows with τ − ½, close to quadratically (see
 [verification.md](verification.md#43-the-effect-of-τ-at-a-fixed-grid)). This is a known property of
 bounce-back-type walls with single-relaxation collisions. Two-relaxation-time (TRT) collisions
 with the "magic" parameter Λ = 3/16 make the wall position independent of τ (Ginzburg,
-Verhaeghe & d'Humières 2008); this solver does not implement TRT.
+Verhaeghe & d'Humières 2008); `--collision trt` selects it.
 
-The code computes in 32-bit floats by default. Round-off then limits the relative error to a few
-times 10⁻⁴, which shows up in the finest Taylor–Green grids. Build with
-`--no-default-features --features f64` (headless, no GPU) to remove that floor.
+The code computes in 32-bit floats by default and stores each population as f_i − w_i, its
+deviation from rest, so that the 24 bits are not spent on the constant w_i (Lehmann et al.
+2022). Round-off then limits the relative error to about 10⁻⁴, which shows up only in the
+Taylor–Green grid at N = 512 ([verification.md §2](verification.md#2-convergence-on-an-exact-solution-taylorgreen-vortex)). Build
+with `--no-default-features --features f64` (headless, no GPU) to remove that floor.
 
 Practical limits: keep U ≤ 0.1 (Ma ≤ 0.17), and keep τ above about 0.51 unless the LES is on.
 
@@ -449,6 +451,7 @@ one before it.
 * Krüger, T., Kusumaatmaja, H., Kuzmin, A., Shardt, O., Silva, G. & Viggen, E. M. (2017). *The Lattice Boltzmann Method: Principles and Practice*. Springer.
 * Ladd, A. J. C. (1994). Numerical simulations of particulate suspensions via a discretized Boltzmann equation. Part 1. *Journal of Fluid Mechanics* 271, 285–309.
 * Latt, J. & Chopard, B. (2006). Lattice Boltzmann method with regularized pre-collision distribution functions. *Mathematics and Computers in Simulation* 72, 165–168.
+* Lehmann, M., Krause, M. J., Amati, G., Sega, M., Harting, J. & Gekle, S. (2022). Accuracy and performance of the lattice Boltzmann method with 64-bit, 32-bit, and customized 16-bit number formats. *Physical Review E* 106, 015308.
 * Mei, R., Yu, D., Shyy, W. & Luo, L.-S. (2002). Force evaluation in lattice Boltzmann methods involving curved geometry. *Physical Review E* 65, 041203.
 * Qian, Y. H., d'Humières, D. & Lallemand, P. (1992). Lattice BGK models for Navier–Stokes equation. *Europhysics Letters* 17, 479–484.
 * Selle, A., Fedkiw, R., Kim, B., Liu, Y. & Rossignac, J. (2008). An unconditionally stable MacCormack method. *Journal of Scientific Computing* 35, 350–371.

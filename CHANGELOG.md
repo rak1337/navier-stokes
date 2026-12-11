@@ -2,6 +2,32 @@
 
 All notable changes to this project. Versions follow [Semantic Versioning](https://semver.org).
 
+## 0.7.0 (2026-12-11)
+
+### Changed
+
+- **Populations are stored as f_i − w_i** on the CPU and the GPU (Lehmann et al. 2022), so
+  32-bit floats no longer spend their digits on the constant w_i. The step works in
+  δρ = ρ − 1, and the equilibrium's linear term uses the momentum j instead of ρu, so the
+  rounding of u = j/ρ near ρ = 1 no longer builds up in the momentum. In 32-bit floats the
+  Taylor–Green error now follows the 64-bit one to N = 256 (7.9·10⁻⁵ against 8.5·10⁻⁵; it was
+  5.7·10⁻⁴) and the floor moves to N = 512. The 2D-1 lift at D = 10–40 is within 1·10⁻⁵ of the
+  64-bit values, and every run meets the 10⁻⁷ stopping test. The annulus residual floor falls
+  from 5·10⁻⁶ to 1.5·10⁻⁷. GPU and CPU populations now agree to 10⁻⁹–10⁻⁸ instead of ~10⁻⁶
+  (`docs/verification.md` §2, §4.2). Throughput is unchanged: CPU median 189 against 193 MLUPS
+  (paired change −0.8%, inside the noise), GPU 860 against 856 MLUPS.
+- **Breaking:** `Lbm::f` is now `Lbm::f_shifted` and returns f_i − w_i; `Lbm::populations` still returns f_i.
+  `Lbm::state` and `Lbm::set_state` use the shifted values.
+
+### Added
+
+- `Lbm::init_deviation`, which takes δρ instead of ρ so that a small initial pressure keeps its
+  32-bit digits; the Taylor–Green study uses it.
+
+### Fixed
+
+- `docs/theory.md` no longer says the solver has no TRT collision.
+
 ## 0.6.4 (2026-12-11)
 
 ### Added

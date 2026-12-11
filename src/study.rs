@@ -42,11 +42,11 @@ pub fn taylor_green_point(n: usize, tau: f64, u0: f64) -> TgPoint {
         let (x, y) = (x as f64 * k, y as f64 * k);
         (-u0 * decay * x.cos() * y.sin(), u0 * decay * x.sin() * y.cos())
     };
-    l.init(|x, y| {
+    l.init_deviation(|x, y| {
         let (u, v) = field(x, y, 1.0);
         let (xs, ys) = (x as f64 * k, y as f64 * k);
         let p = -u0 * u0 / 4.0 * ((2.0 * xs).cos() + (2.0 * ys).cos());
-        ((1.0 + 3.0 * p) as Real, u as Real, v as Real)
+        ((3.0 * p) as Real, u as Real, v as Real)
     });
     let steps = ((2.0f64).ln() / (2.0 * nu * k * k)).round() as u64;
     let t0 = Instant::now();
@@ -285,7 +285,7 @@ pub fn write(dir: &Path, tg: &[TgPoint], cyl: &[Outcome]) -> std::io::Result<Str
         if std::mem::size_of::<Real>() == 4 {
             let _ = writeln!(
                 md,
-                "32-bit floats: the lift is 0.2% of the drag and carries round-off noise of about 1% at D = 20 and 3% at D = 40, and the drag's change per convective time cannot fall below about 10⁻⁵, so the 10⁻⁷ stopping test is met only by chance or the run reaches its cap. Drag and Δp are still good to 10⁻⁵. Use the 64-bit build (`--no-default-features --features f64`) for C_l and for clean stopping.\n"
+                "32-bit floats, with the populations stored as f_i − w_i: up to D = 40 C_l is within 1·10⁻⁵ and C_d within 2·10⁻⁵ of the 64-bit study, and the 10⁻⁷ stopping test is met (docs/verification.md §4.2). Use the 64-bit build (`--no-default-features --features f64`) for finer grids.\n"
             );
         }
         std::fs::write(dir.join("cylinder_2d1.csv"), csv)?;

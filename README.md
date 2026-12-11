@@ -302,7 +302,8 @@ The last four rows are in `--full` only. The cylinder-wake reference sits above 
 ```
 
 - **Taylor–Green** (exact solution): second order, observed orders 2.01, 2.00, 2.01, 2.00 in
-  64-bit floats. The 32-bit build stops improving near an error of 3·10⁻⁴, its round-off floor.
+  64-bit floats. The 32-bit build stores f_i − w_i and follows it to N = 256 (error 7.9·10⁻⁵),
+  then stops improving at N = 512, its round-off floor.
 - **Schäfer–Turek 2D-1** with curved (Bouzidi) walls, 64-bit: drag and pressure drop converge at
   order 2.2; the grid-converged drag is 5.573 against the reference 5.5795 (−0.11%).
 - **Schäfer–Turek 2D-2** (Re 100): with TRT the peak lift settles at 0.985 (D = 80), 1.5% below
@@ -451,9 +452,10 @@ the MP4 is a few MB.
 </details>
 
 <details>
-<summary>The 32-bit Taylor–Green or 2D-1 lift study stops converging</summary>
+<summary>The 32-bit Taylor–Green study stops converging at N = 512</summary>
 
-That is the 32-bit round-off floor. Build with `--no-default-features --features f64`.
+That is the 32-bit round-off floor, near an error of 10⁻⁴. Build with
+`--no-default-features --features f64`.
 </details>
 
 ## Known limits
@@ -505,7 +507,7 @@ A paper is in preparation in `paper/`. Until it is published, cite the repositor
   author  = {Rakshak},
   year    = {2026},
   url     = {https://github.com/rak1337/navier-stokes},
-  version = {0.6.4}
+  version = {0.7.0}
 }
 ```
 

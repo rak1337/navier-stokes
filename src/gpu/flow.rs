@@ -5,7 +5,7 @@
 
 use super::shaders::{self, cell, flag, FORCE_SCALE, WG_X, WG_Y};
 use super::util::{self, Readback, Slot};
-use crate::lattice::Q;
+use crate::lattice::{Q, W};
 use crate::lbm::{Boundary, Edges};
 use crate::sim::{Sample, Sim};
 use crate::Real;
@@ -278,7 +278,7 @@ impl Flow {
         let solid = l.solid().to_vec();
 
         // Populations, struct-of-arrays.
-        let aos = l.f();
+        let aos = l.f_shifted();
         let mut soa = vec![0.0f32; n * Q];
         for c in 0..n {
             for i in 0..Q {
@@ -872,6 +872,10 @@ impl Flow {
                 let v: &[f32] = bytemuck::cast_slice(&bytes[..52]);
                 let mut f = [0.0; Q];
                 f.copy_from_slice(&v[..Q]);
+                // The GPU stores f_i − w_i, as the CPU solver does.
+                for (fi, w) in f.iter_mut().zip(W) {
+                    *fi += w;
+                }
                 Readout::Probe { step, x, y, f, mac: [v[9], v[10], v[11], v[12]] }
             }
         }
@@ -964,7 +968,8 @@ impl Flow {
         stage.unmap();
     }
 
-    /// Read the populations back, array-of-structs like [`crate::lbm::Lbm::f`]. Blocks.
+    /// Read the populations back as f_i − w_i, array-of-structs like
+    /// [`crate::lbm::Lbm::f_shifted`]. Blocks.
     pub fn populations(&mut self) -> Vec<f32> {
         let bytes = (self.n * Q * 4) as u64;
         let stage = self.readback.staging(&self.device, bytes);
