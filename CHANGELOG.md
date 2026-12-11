@@ -2,6 +2,26 @@
 
 All notable changes to this project. Versions follow [Semantic Versioning](https://semver.org).
 
+## 0.6.3 (2026-12-11)
+
+### Added
+
+- **A filtered inlet density** (`Lbm::inlet_density_filter`, CPU solver). The inlet keeps
+  imposing the velocity but uses a low-passed copy of the inlet cells' density, so it holds its
+  density through a sound wave while following the channel's pressure drop. It has the
+  floating inlet's steady state exactly and removes the 2D-2 channel's organ-pipe mode while
+  keeping its flux and Strouhal number (`docs/verification.md` §11). The 2D-2 benchmark keeps its
+  floating inlet by default; `NSIM_2D2_INLET=filtered:<k>` selects the filtered one at
+  α = k/n_x. `examples/benchmark_inlet.rs` compares the inlets, with `MODES` and `WARMUP`.
+
+### Changed
+
+- The 2D-2 inlet check now runs a longer warm-up too: the floating inlet's organ-pipe mode is a
+  start-up transient that decays, to about 5·10⁻³ in C_d by 40 convective times, not the
+  sustained 0.02 the 10-time runs of 0.6.2 suggested.
+- The methods paper is dated, and its Marson et al. (2021) reference now has the journal's
+  author list and title. The JOSS draft carries the ORCID iD and affiliation.
+
 ## 0.6.2 (2026-12-11)
 
 ### Added

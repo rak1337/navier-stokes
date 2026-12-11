@@ -1,9 +1,12 @@
 //! Does the Schäfer–Turek 2D-2 inlet, whose density floats with the interior, ring the channel
 //! as `racecar`'s did before 0.6.1 (docs/verification.md §11)? Runs 2D-2 with the density
-//! floating and pinned at 1 and reports the benchmark values, the inlet flux and the drag's
+//! floating, pinned at 1, and low-pass filtered (`inlet_density_filter`, α·n_x given as
+//! `filtered:<k>`), and reports the benchmark values, the inlet flux and the drag's
 //! amplitude at the channel's quarter-wave frequency c_s/(4 n_x) and its odd harmonics.
 //!
 //! cargo run --release --example benchmark_inlet          (D = 20 and 40, Bouzidi walls)
+//! D=20 MODES=floating,filtered:0.2 WARMUP=40 cargo run --release --example benchmark_inlet
+//!   (D: grids; MODES: floating, pinned, filtered:<k>; WARMUP: convective times before measuring)
 use navier_stokes::benchmark::{coefficients, ramp, setup, Case, Walls};
 use navier_stokes::lattice::{CX, Q};
 
@@ -20,16 +23,27 @@ fn amp(v: &[f64], f: f64) -> f64 {
 }
 
 fn main() {
+    // WARMUP: convective times after the ramp before measuring (default 10).
+    let warmup: f64 = std::env::var("WARMUP").ok().and_then(|v| v.parse().ok()).unwrap_or(10.0);
     let ds: Vec<usize> = std::env::var("D").ok().map_or(vec![20, 40], |s| s.split(',').map(|x| x.parse().unwrap()).collect());
     for d in ds {
         let u_mean = 0.06 * 10.0 / d as f64;
-        for floating in [true, false] {
+        let modes: Vec<String> = std::env::var("MODES").map_or(
+            vec!["floating".into(), "pinned".into(), "filtered:0.2".into(), "filtered:0.05".into()],
+            |s| s.split(',').map(String::from).collect(),
+        );
+        for mode in &modes {
             let c = Case { d, re: 100.0, u_mean, walls: Walls::Bouzidi, collision: navier_stokes::lbm::Collision::Regularized };
             let mut s = setup(&c);
-            s.lbm.inlet_local_density = floating;
             let (nx, ny) = (s.lbm.nx, s.lbm.ny);
+            s.lbm.inlet_local_density = mode == "floating";
+            if let Some(k) = mode.strip_prefix("filtered:") {
+                s.lbm.inlet_density_filter = Some(
+                    k.parse::<f64>().unwrap() as navier_stokes::Real / nx as navier_stokes::Real,
+                );
+            }
             let t_conv = d as f64 / u_mean;
-            let warm = s.ramp + (10.0 * t_conv) as u64;
+            let warm = s.ramp + (warmup * t_conv) as u64;
             let total = warm + (12.0 * t_conv) as u64;
             let (mut drag, mut lift, mut flux) = (Vec::new(), Vec::new(), Vec::new());
             while s.lbm.time < total {
@@ -61,8 +75,8 @@ fn main() {
             let fmean = flux.iter().sum::<f64>() / flux.len() as f64;
             let fdev = flux.iter().map(|q| (q - fmean).abs()).fold(0.0, f64::max);
             println!(
-                "D={d} {:8} C_d,max {:.4}  C_l,max {:.4}  St {:.4}  flux {:.4} (±{:.4})  drag at f_a,3f_a,5f_a: {}  at 2f_a: {:.1e}",
-                if floating { "floating" } else { "pinned" },
+                "D={d} {:14} C_d,max {:.4}  C_l,max {:.4}  St {:.4}  flux {:.4} (±{:.4})  drag at f_a,3f_a,5f_a: {}  at 2f_a: {:.1e}",
+                mode,
                 max(&drag),
                 max(&lift),
                 st,

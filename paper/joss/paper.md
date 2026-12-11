@@ -9,10 +9,10 @@ tags:
   - large-eddy simulation
 authors:
   - name: Rakshak
-    orcid: 0000-0000-0000-0000   # TODO(author): ORCID iD, or remove this line
+    orcid: 0009-0006-2200-2789
     affiliation: 1
 affiliations:
-  - name: AFFILIATION            # TODO(author): institution, city, country (or "Independent researcher")
+  - name: Independent researcher
     index: 1
 date: 14 November 2026           # TODO(author): set to the submission date
 bibliography: paper.bib

@@ -191,6 +191,16 @@ pub struct Lbm {
     /// carries a pressure drop), but the inlet then reflects sound like a hard wall, so it suits
     /// low-Reynolds, well-damped runs. CPU solver only.
     pub inlet_local_density: bool,
+    /// When set to a rate α, inlet populations use a low-passed copy of the inlet cells'
+    /// density, ρ_in ← ρ_in + α(ρ − ρ_in) each step, instead of the instantaneous one. For
+    /// α well below the channel's acoustic frequency the inlet holds its density through a
+    /// sound wave, as the ρ = 1 inlet does, so it does not trap an organ-pipe mode; over many
+    /// periods ρ_in follows the pressure the channel needs, so the flux stays right. Overrides
+    /// `inlet_local_density`. One inlet edge at a time. CPU solver only.
+    pub inlet_density_filter: Option<Real>,
+    /// The filtered inlet density, by row (left/right inlets) or column (top/bottom). Kept in
+    /// f64: at small α the f32 update α(ρ − ρ_in) rounds to zero while ρ_in is still ~1e-3 off.
+    inlet_rho: Vec<f64>,
     /// Wall distances for interpolated bounce-back on curved obstacles. Cleared whenever the
     /// solid mask changes.
     walls: Option<WallLinks>,
@@ -349,6 +359,7 @@ struct Ctx<'a> {
     walls: Option<&'a WallLinks>,
     profile: Option<&'a [Real]>,
     local_rho: bool,
+    inlet_rho: Option<&'a [f64]>,
     nx: i32,
     ny: i32,
     edges: Edges,
@@ -463,7 +474,12 @@ impl Ctx<'_> {
             Some(p) => p[if out_y { x } else { y } as usize],
             None => 1.0,
         };
-        let rho = if self.local_rho { self.f[idx * Q..idx * Q + Q].iter().sum() } else { 1.0 };
+        let rho = match self.inlet_rho {
+            // By the receiving cell (idx), as the floating density is, not the ghost node.
+            Some(r) => r[if out_y { idx % self.nx as usize } else { idx / self.nx as usize }] as Real,
+            None if self.local_rho => self.f[idx * Q..idx * Q + Q].iter().sum(),
+            None => 1.0,
+        };
         feq(i, rho, k * ux, k * uy)
     }
 
@@ -590,6 +606,8 @@ impl Lbm {
             time: 0,
             inlet_profile: None,
             inlet_local_density: false,
+            inlet_density_filter: None,
+            inlet_rho: Vec::new(),
             walls: None,
         };
         s.set_viscosity(nu);
@@ -1033,10 +1051,46 @@ impl Lbm {
     pub fn step(&mut self) {
         // The plain kernel is compiled separately from the one with curved walls or a shaped
         // inlet, so the common case pays nothing for them.
-        if self.walls.is_some() || self.inlet_profile.is_some() || self.inlet_local_density {
-            self.step_impl::<true>()
+        if self.walls.is_some()
+            || self.inlet_profile.is_some()
+            || self.inlet_local_density
+            || self.inlet_density_filter.is_some()
+        {
+            if self.inlet_density_filter.is_some() && self.inlet_rho.is_empty() {
+                self.inlet_rho = vec![1.0; self.nx.max(self.ny)];
+            }
+            self.step_impl::<true>();
+            self.filter_inlet_density();
         } else {
             self.step_impl::<false>()
+        }
+    }
+
+    /// Relax the filtered inlet density toward the inlet cells' density (see
+    /// [`Lbm::inlet_density_filter`]).
+    fn filter_inlet_density(&mut self) {
+        let Some(a) = self.inlet_density_filter else {
+            return;
+        };
+        let (nx, ny) = (self.nx, self.ny);
+        let e = self.edges;
+        let cells: Vec<(usize, usize, usize)> = [
+            (e.left, (0..ny).map(|y| (0, y, y)).collect::<Vec<_>>()),
+            (e.right, (0..ny).map(|y| (nx - 1, y, y)).collect()),
+            (e.top, (0..nx).map(|x| (x, 0, x)).collect()),
+            (e.bottom, (0..nx).map(|x| (x, ny - 1, x)).collect()),
+        ]
+        .into_iter()
+        .filter(|(b, _)| matches!(b, Boundary::Inlet { .. }))
+        .flat_map(|(_, c)| c)
+        .collect();
+        for (x, y, k) in cells {
+            let idx = y * nx + x;
+            if self.solid[idx] {
+                continue;
+            }
+            let rho: f64 = self.f[idx * Q..idx * Q + Q].iter().map(|&v| v as f64).sum();
+            self.inlet_rho[k] += a as f64 * (rho - self.inlet_rho[k]);
         }
     }
 
@@ -1048,6 +1102,7 @@ impl Lbm {
             walls: self.walls.as_ref(),
             profile: self.inlet_profile.as_deref(),
             local_rho: self.inlet_local_density,
+            inlet_rho: self.inlet_density_filter.map(|_| self.inlet_rho.as_slice()),
             nx: nx as i32,
             ny: self.ny as i32,
             edges: self.edges,
@@ -1260,6 +1315,49 @@ mod tests {
         let mom: f64 = (0..s.rho.len()).map(|k| (s.rho[k] * s.ux[k]) as f64).sum();
         assert!((mass - mass0).abs() / mass0 < 1e-5, "mass drift {mass0} -> {mass}");
         assert!((mom - mom0).abs() < 1e-3, "momentum drift {mom0} -> {mom}");
+    }
+
+    /// At a steady state the filtered inlet density equals the instantaneous one, so a channel
+    /// with the filtered inlet settles on the floating inlet's flow.
+    #[test]
+    fn filtered_inlet_reaches_the_floating_inlet_steady_state() {
+        let run = |filter: bool| {
+            let edges = Edges {
+                left: Boundary::Inlet { ux: 0.05, uy: 0.0 },
+                right: Boundary::Outflow,
+                top: Boundary::Wall,
+                bottom: Boundary::Wall,
+            };
+            let mut s = Lbm::new(60, 12, 0.1, edges);
+            s.inlet_local_density = true;
+            if filter {
+                s.inlet_density_filter = Some(0.2 / 60.0);
+            }
+            for _ in 0..20_000 {
+                s.step();
+            }
+            s
+        };
+        let (a, b) = (run(false), run(true));
+        let drho = a
+            .rho
+            .iter()
+            .zip(&b.rho)
+            .map(|(p, q)| (p - q).abs())
+            .fold(0.0, Real::max);
+        let du =
+            a.ux.iter()
+                .zip(&b.ux)
+                .map(|(p, q)| (p - q).abs())
+                .fold(0.0, Real::max);
+        assert!(
+            drho < 1e-5 && du < 1e-5,
+            "steady states differ: ρ by {drho}, u by {du}"
+        );
+        assert!(
+            a.rho[6 * 60] > 1.0 + 1e-4,
+            "the channel should carry a pressure drop"
+        );
     }
 
     #[test]

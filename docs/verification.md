@@ -1647,12 +1647,52 @@ where an organ-pipe mode has no component:
 | 40 | floating | 1.000 ± 0.009 | 2.1e-2 | 9.0e-4 | 0.305 |
 | 40 | pinned | 0.990 | 5.9e-3 | 3.5e-4 | 0.296 |
 
-The floating inlet does carry the mode, but weakly: about 0.02 in C_d, 0.7% of C_d,max and
-well inside the benchmark's 4% band, and it does not shrink with refinement. The pinned inlet
-removes it but delivers 1–2% too little flow, which moves the Strouhal number by 3–6%. The
-benchmark keeps its floating inlet. (C_l,max in these runs, 0.4–0.5, is below the benchmark's
-because 10 convective times do not bring the shedding to full amplitude; the comparison is
-between inlets, not with the reference.)
+In these 10-convective-time runs the floating inlet carries the mode, weakly: about 0.02 in
+C_d, 0.7% of C_d,max and well inside the benchmark's 4% band. The pinned inlet removes it but
+delivers 1–2% too little flow, which moves the Strouhal number by 3–6%. (C_l,max here, 0.4–0.5,
+is below the benchmark's because 10 convective times do not bring the shedding to full
+amplitude; the comparison is between inlets, not with the reference.)
+
+**A filtered inlet.** `Lbm::inlet_density_filter` keeps imposing the velocity but builds the
+inlet populations on a low-passed copy of the inlet cells' density, ρ_in ← ρ_in + α(ρ − ρ_in)
+each step. With α well below the quarter-wave frequency the inlet holds its density through a
+sound wave, as the pinned inlet does, while over many periods ρ_in follows the pressure the
+channel needs. At a steady state ρ_in equals the cell density, so the filtered inlet has the
+floating inlet's steady flow exactly (test `filtered_inlet_reaches_the_floating_inlet_steady_state`).
+The filter state is kept in 64-bit floats: in 32 bits the update α(ρ − ρ_in) rounds to zero
+while ρ_in is still up to ~6·10⁻⁸/α away, which at α·n_x = 0.05 and D = 40 left the inlet
+1·10⁻³ over-pressured and the flux 2% high. With α·n_x = 0.2 and the same 10 convective times:
+
+| D | inlet | flux / Ū H | C_d at f_a | C_d at 2 f_a | St |
+| --- | --- | --- | --- | --- | --- |
+| 20 | filtered, α·n_x = 0.2 | 1.002 ± 0.001 | 6.2e-3 | 4.9e-3 | 0.300 |
+| 40 | filtered, α·n_x = 0.2 | 1.001 ± 0.0002 | 5.6e-3 | 1.3e-3 | 0.304 |
+
+It removes the mode as the pinned inlet does and keeps the floating inlet's flux and Strouhal
+number. A slower filter (α·n_x = 0.05, time constant 20 n_x steps) has not settled in 10
+convective times.
+
+**With a longer warm-up the mode decays.** At D = 20 with 40 convective times of warm-up, the
+three inlets agree:
+
+| inlet | flux / Ū H | C_d,max | St | C_d at f_a |
+| --- | --- | --- | --- | --- |
+| floating | 1.002 ± 0.004 | 3.2373 | 0.3091 | 5.1e-3 |
+| filtered, α·n_x = 0.2 | 1.002 ± 0.001 | 3.2387 | 0.3089 | 1.9e-3 |
+| filtered, α·n_x = 0.05 | 1.003 ± 0.001 | 3.2401 | 0.3092 | 2.1e-3 |
+
+The floating inlet's mode is a start-up transient that the channel damps slowly, not a
+sustained ring: by 40 convective times it is down to a quarter of its 10-time amplitude, and
+the benchmark itself warms up for 60. (The 3 f_a bin is not usable at D = 20: it lands on the
+drag's own oscillation at twice the shedding frequency.) The filtered inlet brings the line
+down faster and further, and changes C_d,max and St by less than 0.1%. The benchmark keeps its
+floating inlet, whose numbers are quoted throughout; `NSIM_2D2_INLET=filtered:<k>` runs it with
+the filtered one.
+
+```
+cargo run --release --example benchmark_inlet
+D=20 WARMUP=40 MODES=floating,filtered:0.2,filtered:0.05 cargo run --release --example benchmark_inlet
+```
 
 ## 12. Open items
 
@@ -1675,9 +1715,9 @@ between inlets, not with the reference.)
 * Only `airfoil` at Re = 1000, α = 0 has a published force to compare with (§11). The car
   scenarios are grid-converged with the LES filter fixed (§11), which says the code solves its
   model consistently, not that a 2D LES slice predicts a real car. The race car's 9 L/U default
-  run is too short for a mean lift. The 2D-2 benchmark's floating-density inlet carries a weak
-  organ-pipe mode (about 0.02 in C_d, §11); an inlet that absorbs sound while keeping the flux
-  would remove it.
+  run is too short for a mean lift. The 2D-2 benchmark's floating-density inlet rings a weak
+  organ-pipe mode at start-up, which decays to about 5·10⁻³ in C_d by 40 convective times (§11);
+  the filtered inlet removes it faster but is not the default, and is CPU only.
 * The bounds of §8.5 and §8.7 are derived for a flat wall at rest. With flow on a curved wall
   they are checked by spectra at N ≤ 24 and by Lyapunov exponents at N = 64 and 128 (§8.6),
   not proved. The viscous cap's coefficient 8 is set from channel thresholds at widths 2–24;
@@ -1713,9 +1753,9 @@ between inlets, not with the reference.)
 * Ginzburg, I., Silva, G., Marson, F., Chopard, B. & Latt, J. (2023). Unified directional
   parabolic-accurate lattice Boltzmann boundary schemes for grid-rotated narrow gaps and curved
   walls in creeping and inertial fluid flows. *Physical Review E* 107, 025303.
-* Marson, F., Thorimbert, Y., Latt, J. & Chopard, B. (2021). Enhanced single-node boundary
-  condition for the lattice Boltzmann method. *Physical Review E* 103, 053308 (arXiv:2009.04604;
-  author list and title as on arXiv, to be checked against the journal version).
+* Marson, F., Thorimbert, Y., Chopard, B., Ginzburg, I. & Latt, J. (2021). Enhanced
+  single-node lattice Boltzmann boundary condition for fluid flows. *Physical Review E* 103,
+  053308 (arXiv:2009.04604).
 * Zhao, J. (2026). Mesh-uniform power stability of two-relaxation-time vector lattice Boltzmann
   schemes with reversible boundaries. arXiv:2608.30253.
 * Zhao, W. & Yong, W.-A. (2017). Single-node second-order boundary schemes for the lattice

@@ -7,7 +7,7 @@ authors:
 affiliations:
   - name: Independent researcher
     index: 1
-date: 26 November 2026           # TODO(author): set to the submission date
+date: 11 December 2026
 bibliography: paper.bib
 ---
 
