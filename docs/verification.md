@@ -1661,7 +1661,12 @@ channel needs. At a steady state ρ_in equals the cell density, so the filtered 
 floating inlet's steady flow exactly (test `filtered_inlet_reaches_the_floating_inlet_steady_state`).
 The filter state is kept in 64-bit floats: in 32 bits the update α(ρ − ρ_in) rounds to zero
 while ρ_in is still up to ~6·10⁻⁸/α away, which at α·n_x = 0.05 and D = 40 left the inlet
-1·10⁻³ over-pressured and the flux 2% high. With α·n_x = 0.2 and the same 10 convective times:
+1·10⁻³ over-pressured and the flux 2% high. The GPU kernel, which has no 64-bit floats, keeps
+ρ_in − 1 as an integer count of 2⁻³⁰ with the remainder carried forward, so it cannot stall
+either; a two-sum in f32 pairs did stall, because Metal compiles with fast math and drops its
+correction term. On a 60 × 12 channel at α = 2·10⁻⁴, run 60 000 steps to a steady state, the
+GPU and CPU populations agree to 4.2·10⁻⁷, against 2.4·10⁻⁷ without the filter and 7.5·10⁻⁵
+with the two-sum (`tests/gpu.rs`). With α·n_x = 0.2 and the same 10 convective times:
 
 | D | inlet | flux / Ū H | C_d at f_a | C_d at 2 f_a | St |
 | --- | --- | --- | --- | --- | --- |
@@ -1717,7 +1722,7 @@ D=20 WARMUP=40 MODES=floating,filtered:0.2,filtered:0.05 cargo run --release --e
   model consistently, not that a 2D LES slice predicts a real car. The race car's 9 L/U default
   run is too short for a mean lift. The 2D-2 benchmark's floating-density inlet rings a weak
   organ-pipe mode at start-up, which decays to about 5·10⁻³ in C_d by 40 convective times (§11);
-  the filtered inlet removes it faster but is not the default, and is CPU only.
+  the filtered inlet removes it faster but is not the default.
 * The bounds of §8.5 and §8.7 are derived for a flat wall at rest. With flow on a curved wall
   they are checked by spectra at N ≤ 24 and by Lyapunov exponents at N = 64 and 128 (§8.6),
   not proved. The viscous cap's coefficient 8 is set from channel thresholds at widths 2–24;
