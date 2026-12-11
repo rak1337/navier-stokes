@@ -196,6 +196,34 @@ fn gpu_trt_curved_2d2() {
     compare_sim("2d2-trt-cli-damped", setup(&c), 400, 50);
 }
 
+/// 2D-2 at D = 10 with the filtered inlet density, step for step.
+#[test]
+fn gpu_filtered_inlet_2d2() {
+    use navier_stokes::benchmark::{setup, Case, Walls};
+    let c = Case { d: 10, re: 100.0, u_mean: 0.06, walls: Walls::Bouzidi, collision: navier_stokes::lbm::Collision::Regularized };
+    let mut sim = setup(&c);
+    sim.lbm.inlet_density_filter = Some(0.2 / sim.lbm.nx as navier_stokes::Real);
+    compare_sim("2d2-filtered-inlet", sim, 400, 50);
+}
+
+/// A slow filter run to a steady state. In plain f32 its update α(ρ − ρ_in) would round to zero
+/// about 3e-4 short of the target density; the GPU's hi + lo state must reach the CPU's f64 one.
+#[test]
+fn gpu_filtered_inlet_converges() {
+    use navier_stokes::lbm::{Boundary, Edges, Lbm};
+    let edges = Edges {
+        left: Boundary::Inlet { ux: 0.05, uy: 0.0 },
+        right: Boundary::Outflow,
+        top: Boundary::Wall,
+        bottom: Boundary::Wall,
+    };
+    let mut l = Lbm::new(60, 12, 0.1, edges);
+    l.inlet_local_density = true;
+    l.inlet_density_filter = Some(2e-4);
+    let sim = navier_stokes::sim::Sim::new("filtered channel", l, 0.05, 12.0);
+    compare_sim("filtered-channel", sim, 60_000, 200);
+}
+
 /// Render a few scenarios on the GPU into `out/gpu_<name>.png` to look at the picture.
 /// Run with `cargo test --release --test gpu preview -- --ignored --nocapture`.
 #[test]

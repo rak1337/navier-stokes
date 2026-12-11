@@ -26,6 +26,9 @@ pub mod flag {
     pub const LOCAL_RHO: u32 = 128;
     /// Two-relaxation-time collision; Λ is in `p1` as f32 bits.
     pub const TRT: u32 = 256;
+    /// Inlets take the low-passed density in `rin` (`Lbm::inlet_density_filter`); α is in
+    /// `p2` as f32 bits. Overrides `LOCAL_RHO`.
+    pub const FILTER_RHO: u32 = 512;
 }
 
 /// Bits of the per-cell flag word.
@@ -63,6 +66,16 @@ struct Step {
 // Inlet profile along each edge: prof[k] multiplies the inlet velocity at row (left/right) or
 // column (top/bottom) k. All ones without a profile.
 @group(0) @binding(9) var<storage, read> prof: array<f32>;
+// Filtered inlet density by row (left/right) or column (top/bottom), ρ_in = 1 + (q + r)·2⁻³⁰
+// with q = bitcast<i32>(.x) and the remainder r = bitcast<f32>(.y) in [0, 1). WGSL has no f64,
+// a plain f32 filter stalls up to ~6e-8/α short of its target, and Metal's fast math may drop
+// the correction term of a two-sum; integer counts with a carried remainder cannot stall.
+@group(0) @binding(10) var<storage, read_write> rin: array<vec2<u32>>;
+
+fn rin_value(k: u32) -> f32 {
+    let r = rin[k];
+    return 1.0 + (f32(bitcast<i32>(r.x)) + bitcast<f32>(r.y)) * 9.313225746154785e-10;
+}
 
 var<workgroup> wfx: atomic<i32>;
 var<workgroup> wfy: atomic<i32>;
@@ -107,7 +120,12 @@ fn edge(i: u32, opp: u32, x: i32, y: i32, sx: i32, sy: i32, idx: u32) -> f32 {
     if (b == 2u) { return own + 6.0 * W[i] * (CX[i] * bu.x + CY[i] * bu.y); }
     if (b == 3u) {
         var rho = 1.0;
-        if ((p.flags & 128u) != 0u) {
+        if ((p.flags & 512u) != 0u) {
+            // By the receiving cell, as the CPU solver does, not the ghost node.
+            var row = idx / p.nx;
+            if (oy) { row = idx % p.nx; }
+            rho = rin_value(row);
+        } else if ((p.flags & 128u) != 0u) {
             rho = 0.0;
             for (var k = 0u; k < 9u; k++) { rho += fin[k * n + idx]; }
         }
@@ -349,6 +367,37 @@ fn step(@builtin(global_invocation_id) gid: vec3<u32>, @builtin(local_invocation
             atomicAdd(&force[p.slot * 2u], atomicLoad(&wfx));
             atomicAdd(&force[p.slot * 2u + 1u], atomicLoad(&wfy));
         }}
+    }}
+}}
+
+// One step of the inlet density filter, ρ_in ← ρ_in + α(ρ − ρ_in), after the step kernel and
+// bound so that `fin` holds the new populations. Thread k serves row or column k of every inlet
+// edge in turn, as the CPU solver does. The step α(ρ − ρ_in), in units of 2⁻³⁰, is added to the
+// remainder; its whole part moves the count and the fraction is kept for the next step.
+@compute @workgroup_size(64)
+fn inlet_filter(@builtin(global_invocation_id) gid: vec3<u32>) {{
+    let k = gid.x;
+    let nx = p.nx;
+    let ny = p.ny;
+    let n = p.n;
+    let a = bitcast<f32>(p.p2);
+    for (var e = 0u; e < 4u; e++) {{
+        if (p.btype[e] != 3u) {{ continue; }}
+        var len = ny;
+        if (e >= 2u) {{ len = nx; }}
+        if (k >= len) {{ continue; }}
+        var idx = (ny - 1u) * nx + k;
+        if (e == 0u) {{ idx = k * nx; }} else if (e == 1u) {{ idx = k * nx + nx - 1u; }} else if (e == 2u) {{ idx = k; }}
+        if (is_solid(idx)) {{ continue; }}
+        var rho = 0.0;
+        for (var j = 0u; j < 9u; j++) {{ rho += fin[j * n + idx]; }}
+        let s = rin[k];
+        let q = bitcast<i32>(s.x);
+        let r = bitcast<f32>(s.y);
+        let d = (rho - 1.0) - (f32(q) + r) * 9.313225746154785e-10;
+        let total = r + a * d * 1073741824.0;
+        let whole = floor(total);
+        rin[k] = vec2<u32>(bitcast<u32>(q + i32(whole)), bitcast<u32>(total - whole));
     }}
 }}
 "#

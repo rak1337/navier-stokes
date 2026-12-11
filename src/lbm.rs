@@ -184,19 +184,19 @@ pub struct Lbm {
     pub time: u64,
     /// Optional shape of the inlet velocity along the inlet edge: entry `k` multiplies the inlet
     /// velocity at row `k` (left/right inlets) or column `k` (top/bottom inlets). Used for the
-    /// parabolic inflow of channel benchmarks. CPU solver only.
+    /// parabolic inflow of channel benchmarks.
     pub inlet_profile: Option<Vec<Real>>,
     /// When true, inlet populations are set to equilibrium at the inlet cell's own density
     /// instead of ρ = 1. That fixes the mass flux exactly (needed for benchmarks whose channel
     /// carries a pressure drop), but the inlet then reflects sound like a hard wall, so it suits
-    /// low-Reynolds, well-damped runs. CPU solver only.
+    /// low-Reynolds, well-damped runs.
     pub inlet_local_density: bool,
     /// When set to a rate α, inlet populations use a low-passed copy of the inlet cells'
     /// density, ρ_in ← ρ_in + α(ρ − ρ_in) each step, instead of the instantaneous one. For
     /// α well below the channel's acoustic frequency the inlet holds its density through a
     /// sound wave, as the ρ = 1 inlet does, so it does not trap an organ-pipe mode; over many
     /// periods ρ_in follows the pressure the channel needs, so the flux stays right. Overrides
-    /// `inlet_local_density`. One inlet edge at a time. CPU solver only.
+    /// `inlet_local_density`. One inlet edge at a time.
     pub inlet_density_filter: Option<Real>,
     /// The filtered inlet density, by row (left/right inlets) or column (top/bottom). Kept in
     /// f64: at small α the f32 update α(ρ − ρ_in) rounds to zero while ρ_in is still ~1e-3 off.
@@ -1064,6 +1064,12 @@ impl Lbm {
         } else {
             self.step_impl::<false>()
         }
+    }
+
+    /// The filtered inlet density by row or column, empty until the first filtered step.
+    #[cfg(feature = "gpu")]
+    pub(crate) fn inlet_density_state(&self) -> &[f64] {
+        &self.inlet_rho
     }
 
     /// Relax the filtered inlet density toward the inlet cells' density (see

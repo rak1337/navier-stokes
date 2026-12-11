@@ -108,6 +108,7 @@ struct FieldU {
 pub struct Kernels {
     step_l: wgpu::BindGroupLayout,
     step: wgpu::ComputePipeline,
+    inlet_filter: wgpu::ComputePipeline,
     reset_l: wgpu::BindGroupLayout,
     reset: wgpu::ComputePipeline,
     ink_l: wgpu::BindGroupLayout,
@@ -129,7 +130,7 @@ impl Kernels {
             device,
             "step",
             c,
-            &[(0, UniformDyn(112)), (1, Ro), (2, Rw), (3, Ro), (4, Ro), (5, Rw), (6, Ro), (7, Rw), (8, Ro), (9, Ro)],
+            &[(0, UniformDyn(112)), (1, Ro), (2, Rw), (3, Ro), (4, Ro), (5, Rw), (6, Ro), (7, Rw), (8, Ro), (9, Ro), (10, Rw)],
         );
         let reset_l = util::layout(device, "reset", c, &[(0, Uniform), (1, Rw), (2, Ro), (3, Rw)]);
         let ink_l = util::layout(device, "ink", c, &[(0, UniformDyn(48)), (1, Ro), (2, Ro), (3, Ro), (4, Rw), (5, Ro), (6, Ro)]);
@@ -144,6 +145,7 @@ impl Kernels {
         let fields = util::module(device, "fields", shaders::FIELDS);
         Arc::new(Kernels {
             step: util::compute(device, &lbm, &step_l, "step"),
+            inlet_filter: util::compute(device, &lbm, &step_l, "inlet_filter"),
             reset: util::compute(device, &reset, &reset_l, "reset"),
             forward: util::compute(device, &ink, &ink_l, "forward"),
             backward: util::compute(device, &ink, &ink_l, "backward"),
@@ -223,6 +225,8 @@ pub struct Flow {
     pub wall_rule: u32,
     /// Inlets use the local density (`Lbm::inlet_local_density`).
     pub local_rho: bool,
+    /// Inlets use a low-passed density at this rate (`Lbm::inlet_density_filter`).
+    pub density_filter: Option<f32>,
     /// Boundaries at full speed; the ramp scales inlets during the first `ramp` steps.
     pub edges: Edges,
     pub ramp: u64,
@@ -403,6 +407,16 @@ impl Flow {
             prof[..pr.len()].copy_from_slice(pr);
         }
         let prof_b = util::storage(device, "inlet profile", bytemuck::cast_slice(&prof));
+        // Filtered inlet density as a count of 2⁻³⁰ above 1 and a remainder in [0, 1) (see the
+        // shader), carried over from the CPU solver if it has run.
+        let rin: Vec<[u32; 2]> = (0..nx.max(ny))
+            .map(|k| {
+                let x = (l.inlet_density_state().get(k).copied().unwrap_or(1.0) - 1.0) * (1u64 << 30) as f64;
+                let q = x.floor();
+                [(q as i32) as u32, ((x - q) as f32).to_bits()]
+            })
+            .collect();
+        let rin_b = util::storage(device, "inlet density", bytemuck::cast_slice(&rin));
         let parts = util::storage(device, "particles", &vec![0u8; (MAX_PARTICLES as u64 * PARTICLE_BYTES) as usize]);
 
         let step_u = util::uniform(device, "step u", MAX_SLOTS as u64 * SLOT);
@@ -451,6 +465,7 @@ impl Flow {
                     (7, b(&force)),
                     (8, b(&wq_b)),
                     (9, b(&prof_b)),
+                    (10, b(&rin_b)),
                 ],
             )
         });
@@ -527,6 +542,7 @@ impl Flow {
             },
             wall_rule,
             local_rho: l.inlet_local_density,
+            density_filter: l.inlet_density_filter.map(|a| a as f32),
             edges,
             ramp: sim.ramp,
             body_force: l.force,
@@ -604,7 +620,7 @@ impl Flow {
             slot,
             p0: self.wall_rule,
             p1: self.trt.map_or(0, f32::to_bits),
-            ..Default::default()
+            p2: self.density_filter.map_or(0, f32::to_bits),
         }
     }
 
@@ -624,6 +640,9 @@ impl Flow {
         }
         if self.local_rho {
             f |= flag::LOCAL_RHO;
+        }
+        if self.density_filter.is_some() {
+            f |= flag::FILTER_RHO;
         }
         if self.sponge {
             f |= flag::SPONGE;
@@ -720,6 +739,12 @@ impl Flow {
                 pass.set_bind_group(0, &self.step_bg[self.cur], &[(s as u64 * SLOT) as u32]);
                 pass.dispatch_workgroups(gx, gy, 1);
                 self.cur ^= 1;
+                if self.density_filter.is_some() {
+                    // Bound with this step's uniform, but with `fin` the new populations.
+                    pass.set_pipeline(&self.k.inlet_filter);
+                    pass.set_bind_group(0, &self.step_bg[self.cur], &[(s as u64 * SLOT) as u32]);
+                    pass.dispatch_workgroups((self.nx.max(self.ny) as u32).div_ceil(64), 1, 1);
+                }
                 if chunk_end[s] {
                     let off = [chunk_i * SLOT as u32];
                     for (p, bg) in [&self.k.forward, &self.k.backward, &self.k.correct, &self.k.finish].into_iter().zip(&self.ink_bg) {
