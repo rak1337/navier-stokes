@@ -2,6 +2,22 @@
 
 All notable changes to this project. Versions follow [Semantic Versioning](https://semver.org).
 
+## 0.6.4 (2026-12-11)
+
+### Added
+
+- **The filtered inlet density runs on the GPU.** The kernel keeps ρ_in − 1 as an integer count
+  of 2⁻³⁰ with the remainder carried forward, since WGSL has no 64-bit floats and Metal's fast
+  math defeats a two-sum in f32 pairs. A state the CPU solver has built carries over. Two new
+  GPU tests: the 2D-2 channel step for step, and a slow filter run 60 000 steps to a steady
+  state, where a stalled filter would show. GPU throughput is unchanged (911 MLUPS on the race
+  car, solver only).
+
+### Fixed
+
+- The docs of `Lbm::inlet_profile` and `Lbm::inlet_local_density` no longer say "CPU solver
+  only"; the GPU kernel supports both.
+
 ## 0.6.3 (2026-12-11)
 
 ### Added
