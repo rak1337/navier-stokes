@@ -56,9 +56,10 @@ The intended users are:
 
 For the second group the convergence tooling matters most. A solver can match a benchmark on one
 grid by chance. `nsim study` shows whether the error falls at the predicted rate, and where it
-stops falling. For example, it showed that 32-bit storage of the populations limits the
+stops falling. For example, it showed that 32-bit storage of the populations limited the
 Taylor–Green error near $3\times10^{-4}$. That is the round-off floor described by
-@Lehmann2022, and the 64-bit build removes it.
+@Lehmann2022. Storing $f_i - w_i$, as they recommend, moved it below $10^{-4}$, and the 64-bit
+build removes it.
 
 # State of the field
 

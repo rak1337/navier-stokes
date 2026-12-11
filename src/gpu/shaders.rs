@@ -1,6 +1,7 @@
 //! WGSL sources. The lattice Boltzmann kernel is generated here with the nine directions
 //! unrolled and the lattice constants written in as literals, so the GPU compiler keeps every
-//! population in a register. It is a line-by-line port of [`crate::lbm::Lbm::step`].
+//! population in a register. It is a line-by-line port of [`crate::lbm::Lbm::step`], and like
+//! it stores every population shifted by its rest value, f_i − w_i.
 
 use crate::lattice::{CX, CY, FLIP_X, FLIP_Y, OPP, Q, W};
 use std::fmt::Write;
@@ -72,9 +73,10 @@ struct Step {
 // the correction term of a two-sum; integer counts with a carried remainder cannot stall.
 @group(0) @binding(10) var<storage, read_write> rin: array<vec2<u32>>;
 
-fn rin_value(k: u32) -> f32 {
+// ρ_in − 1 at row or column k.
+fn rin_drho(k: u32) -> f32 {
     let r = rin[k];
-    return 1.0 + (f32(bitcast<i32>(r.x)) + bitcast<f32>(r.y)) * 9.313225746154785e-10;
+    return (f32(bitcast<i32>(r.x)) + bitcast<f32>(r.y)) * 9.313225746154785e-10;
 }
 
 var<workgroup> wfx: atomic<i32>;
@@ -96,9 +98,11 @@ fn tables() -> String {
 
 /// The edge function: population `i` arriving at (x, y) from (sx, sy) outside the grid.
 const EDGE: &str = r#"
-fn feq_d(i: u32, rho: f32, ux: f32, uy: f32) -> f32 {
+// f_eq,i − w_i from δρ = ρ − 1, as `feq_shifted` in lattice.rs.
+fn feq_d(i: u32, drho: f32, ux: f32, uy: f32) -> f32 {
     let cu = 3.0 * (CX[i] * ux + CY[i] * uy);
-    return W[i] * rho * (1.0 + cu + 0.5 * cu * cu - 1.5 * (ux * ux + uy * uy));
+    let q = cu + 0.5 * cu * cu - 1.5 * (ux * ux + uy * uy);
+    return W[i] * (drho + q + drho * q);
 }
 
 fn edge(i: u32, opp: u32, x: i32, y: i32, sx: i32, sy: i32, idx: u32) -> f32 {
@@ -119,35 +123,34 @@ fn edge(i: u32, opp: u32, x: i32, y: i32, sx: i32, sy: i32, idx: u32) -> f32 {
     if (b <= 1u) { return own; }
     if (b == 2u) { return own + 6.0 * W[i] * (CX[i] * bu.x + CY[i] * bu.y); }
     if (b == 3u) {
-        var rho = 1.0;
+        var drho = 0.0;
         if ((p.flags & 512u) != 0u) {
             // By the receiving cell, as the CPU solver does, not the ghost node.
             var row = idx / p.nx;
             if (oy) { row = idx % p.nx; }
-            rho = rin_value(row);
+            drho = rin_drho(row);
         } else if ((p.flags & 128u) != 0u) {
-            rho = 0.0;
-            for (var k = 0u; k < 9u; k++) { rho += fin[k * n + idx]; }
+            for (var k = 0u; k < 9u; k++) { drho += fin[k * n + idx]; }
         }
         var k = prof[u32(clamp(sy, 0, ny - 1))];
         if (oy) { k = prof[u32(clamp(sx, 0, nx - 1))]; }
-        return feq_d(i, rho, k * bu.x, k * bu.y);
+        return feq_d(i, drho, k * bu.x, k * bu.y);
     }
     if (b == 4u) {
         var s = u32(clamp(sy, 0, ny - 1) * nx + clamp(sx, 0, nx - 1));
         if (is_solid(s)) { s = idx; }
-        var rho = 0.0;
+        var drho = 0.0;
         var mx = 0.0;
         var my = 0.0;
         for (var k = 0u; k < 9u; k++) {
             let g = fin[k * n + s];
-            rho += g;
+            drho += g;
             mx += CX[k] * g;
             my += CY[k] * g;
         }
-        let ux = mx / rho;
-        let uy = my / rho;
-        return feq_d(i, 1.0, ux, uy) + fin[i * n + s] - feq_d(i, rho, ux, uy);
+        let ux = mx / (1.0 + drho);
+        let uy = my / (1.0 + drho);
+        return feq_d(i, 0.0, ux, uy) + fin[i * n + s] - feq_d(i, drho, ux, uy);
     }
     var j = FLIPX[i];
     var cx = x;
@@ -210,14 +213,12 @@ pub fn lbm() -> String {
     s.push_str(&tables());
     s.push_str(EDGE);
 
-    let eq0: Vec<String> = (0..Q).map(|i| lit(W[i])).collect();
-
     // Per-cell body. Returns the force this cell's bounced populations put on obstacles.
     s.push_str("\nfn cell(x: u32, y: u32) -> vec2<f32> {\n");
     s.push_str("    let n = p.n;\n    let idx = y * p.nx + x;\n    let write_mac = (p.flags & 32u) != 0u;\n");
     s.push_str("    if (is_solid(idx)) {\n");
     for i in 0..Q {
-        let _ = writeln!(s, "        fout[{i}u * n + idx] = {};", eq0[i]);
+        let _ = writeln!(s, "        fout[{i}u * n + idx] = 0.0;");
     }
     s.push_str("        if (write_mac) { mac[idx] = vec4<f32>(1.0, 0.0, 0.0, 0.0); }\n        return vec2<f32>(0.0);\n    }\n");
     s.push_str("    let xi = i32(x);\n    let yi = i32(y);\n    let nx = i32(p.nx);\n    let ny = i32(p.ny);\n");
@@ -245,7 +246,8 @@ pub fn lbm() -> String {
 
     // Moments.
     let sum: Vec<String> = (0..Q).map(|i| format!("f{i}")).collect();
-    let _ = writeln!(s, "    let rho = {};", sum.join(" + "));
+    let _ = writeln!(s, "    let drho = {};", sum.join(" + "));
+    s.push_str("    let rho = 1.0 + drho;\n");
     let mom = |c: &[i32; Q]| {
         let mut t = String::new();
         for i in 0..Q {
@@ -261,12 +263,15 @@ pub fn lbm() -> String {
     let _ = writeln!(s, "    let my = {};", mom(&CY));
     s.push_str("    var fx = p.gx;\n    var fy = p.gy;\n");
     s.push_str("    if ((p.flags & 16u) != 0u) {\n        let b = -p.g_beta * (ink[idx].z - p.t_ref);\n        fx += b * p.grav_x;\n        fy += b * p.grav_y;\n    }\n");
-    s.push_str("    let inv = 1.0 / rho;\n    let ux = (mx + 0.5 * fx) * inv;\n    let uy = (my + 0.5 * fy) * inv;\n");
-    s.push_str("    let usq = 1.5 * (ux * ux + uy * uy);\n");
+    // As in the CPU kernel (`equilibrium_momentum`), the equilibrium's linear term uses the
+    // momentum j itself, so the rounding of u = j/ρ does not build up in the momentum.
+    s.push_str("    let inv = 1.0 / rho;\n    let jx = mx + 0.5 * fx;\n    let jy = my + 0.5 * fy;\n    let ux = jx * inv;\n    let uy = jy * inv;\n");
+    s.push_str("    let usq = 1.5 * (jx * ux + jy * uy);\n");
     for i in 0..Q {
         let (cx, cy) = (CX[i], CY[i]);
         let _ = writeln!(s, "    let cu{i} = 3.0 * (({cx}.0) * ux + ({cy}.0) * uy);");
-        let _ = writeln!(s, "    let e{i} = {} * rho * (1.0 + cu{i} + 0.5 * cu{i} * cu{i} - usq);", lit(W[i]));
+        let _ = writeln!(s, "    let cj{i} = 3.0 * (({cx}.0) * jx + ({cy}.0) * jy);");
+        let _ = writeln!(s, "    let e{i} = {} * (drho + cj{i} + 0.5 * cj{i} * cu{i} - usq);", lit(W[i]));
     }
 
     // Raw non-equilibrium stress, as in the CPU kernel: the regularized collision rebuilds
@@ -328,13 +333,14 @@ pub fn lbm() -> String {
     // The fourth channel carries the temperature, so a readback of `mac` alone has the buoyancy.
     s.push_str("    if (write_mac) {\n        var tw = 0.0;\n        if ((p.flags & 16u) != 0u) { tw = ink[idx].z; }\n        mac[idx] = vec4<f32>(rho, ux, uy, tw);\n    }\n");
 
-    // Momentum exchange on obstacle links.
+    // Momentum exchange on obstacle links, with the 2w_i of the shift added back.
     s.push_str("    var acc = vec2<f32>(0.0);\n    if (hit != 0u) {\n");
     for i in 1..Q {
         let _ = writeln!(
             s,
-            "        if ((hit & {}u) != 0u) {{ acc -= (fin[{}u * n + idx] + f{i}) * vec2<f32>({}.0, {}.0); }}",
+            "        if ((hit & {}u) != 0u) {{ acc -= ({} + fin[{}u * n + idx] + f{i}) * vec2<f32>({}.0, {}.0); }}",
             1u32 << i,
+            lit(2.0 * W[i]),
             OPP[i],
             CX[i],
             CY[i]
@@ -389,12 +395,12 @@ fn inlet_filter(@builtin(global_invocation_id) gid: vec3<u32>) {{
         var idx = (ny - 1u) * nx + k;
         if (e == 0u) {{ idx = k * nx; }} else if (e == 1u) {{ idx = k * nx + nx - 1u; }} else if (e == 2u) {{ idx = k; }}
         if (is_solid(idx)) {{ continue; }}
-        var rho = 0.0;
-        for (var j = 0u; j < 9u; j++) {{ rho += fin[j * n + idx]; }}
+        var drho = 0.0;
+        for (var j = 0u; j < 9u; j++) {{ drho += fin[j * n + idx]; }}
         let s = rin[k];
         let q = bitcast<i32>(s.x);
         let r = bitcast<f32>(s.y);
-        let d = (rho - 1.0) - (f32(q) + r) * 9.313225746154785e-10;
+        let d = drho - (f32(q) + r) * 9.313225746154785e-10;
         let total = r + a * d * 1073741824.0;
         let whole = floor(total);
         rin[k] = vec2<u32>(bitcast<u32>(q + i32(whole)), bitcast<u32>(total - whole));
@@ -405,7 +411,7 @@ fn inlet_filter(@builtin(global_invocation_id) gid: vec3<u32>) {{
     s
 }
 
-/// Resets the populations of cells flagged RESET (in both buffers) to rest. Bound like the step
+/// Resets the populations of cells flagged RESET (in both buffers) to rest, f_i − w_i = 0. Bound like the step
 /// kernel, but writes `fout` only; it runs once for each buffer.
 pub fn reset() -> String {
     let mut s = String::new();
@@ -422,7 +428,7 @@ pub fn reset() -> String {
     s.push_str("    if (gid.x >= dims.x || gid.y >= dims.y) { return; }\n    let n = dims.z;\n    let idx = gid.y * dims.x + gid.x;\n");
     s.push_str("    if ((flags[idx] & 8u) == 0u) { return; }\n");
     for i in 0..Q {
-        let _ = writeln!(s, "    f[{i}u * n + idx] = {};", lit(W[i]));
+        let _ = writeln!(s, "    f[{i}u * n + idx] = 0.0;");
     }
     s.push_str("    mac[idx] = vec4<f32>(1.0, 0.0, 0.0, 0.0);\n}\n");
     s

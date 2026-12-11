@@ -32,7 +32,7 @@ fn compare_sim(name: &str, mut sim: navier_stokes::sim::Sim, steps: usize, frame
         }
     }
     let g = gpu.populations();
-    let c = sim.lbm.f();
+    let c = sim.lbm.f_shifted();
     let err = g.iter().zip(c).map(|(a, b)| (a - b).abs()).fold(0.0f32, f32::max);
     println!("{name}: max population error {err:.2e} after {steps} steps");
     assert!(err < 2e-5, "{name}: populations differ by {err:.2e}");

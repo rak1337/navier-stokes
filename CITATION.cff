@@ -6,7 +6,7 @@ authors:
   - given-names: Rakshak
     alias: Rak1337
     orcid: "https://orcid.org/0009-0006-2200-2789"
-version: 0.6.4
+version: 0.7.0
 date-released: 2026-12-11
 license:
   - MIT

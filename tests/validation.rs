@@ -61,7 +61,7 @@ fn forced_channel_is_independent_of_tau() {
 
 /// Damped CLI walls on the manufactured annulus: with TRT at fixed Λ the error does not
 /// depend on τ, as for plain CLI (same steady state), while Bouzidi's does. A fixed step count
-/// is used because f32 round-off stops the residual near 5e-6 for every wall model.
+/// is used because f32 round-off stops the residual near 1.5e-7 for every wall model.
 #[test]
 fn damped_cli_annulus_error_is_independent_of_tau() {
     use navier_stokes::benchmark::Walls;

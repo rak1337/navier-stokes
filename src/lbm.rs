@@ -15,7 +15,12 @@
 //!    and odd parts of f at separate rates tied by the "magic" parameter Λ.
 //!
 //! Rows are processed in parallel with rayon. Populations are stored array-of-structs
-//! (`f[cell * 9 + i]`), double-buffered.
+//! (`f[cell * 9 + i]`), double-buffered, and shifted by their rest value: the solver keeps
+//! f_i − w_i, as Lehmann et al. (2022) do. A population is w_i plus a deviation of order u or
+//! less, so the unshifted value spends most of a 32-bit float's 24 bits on the constant w_i.
+//! Every operation in the step is affine in f with weights that sum to one over directions of
+//! equal w_i, or is written in terms of δρ = ρ − 1 ([`feq_shifted`],
+//! [`equilibrium_momentum`]), so the shift changes no formula, only the round-off.
 
 use crate::lattice::*;
 use crate::Real;
@@ -372,6 +377,7 @@ struct Ctx<'a> {
 impl Ctx<'_> {
     /// Population travelling in direction `i` that arrives at cell (x, y) this step.
     /// The bool is true when it bounced off an obstacle cell (counts toward the obstacle force).
+    /// All populations here and below are shifted, f_i − w_i (see the module docs).
     #[inline(always)]
     fn fetch<const SPECIAL: bool>(&self, i: usize, x: i32, y: i32, idx: usize) -> (Real, bool) {
         let (nx, ny) = (self.nx, self.ny);
@@ -413,7 +419,7 @@ impl Ctx<'_> {
                 if SPECIAL {
                     self.inlet_shaped(i, sx.clamp(0, nx - 1), sy.clamp(0, ny - 1), idx, out_y, ux, uy)
                 } else {
-                    feq(i, 1.0, ux, uy)
+                    feq_shifted(i, 0.0, ux, uy)
                 }
             }
             Boundary::MovingWall { ux, uy } => {
@@ -423,14 +429,14 @@ impl Ctx<'_> {
                 let s = (sy.clamp(0, ny - 1) * nx + sx.clamp(0, nx - 1)) as usize;
                 let s = if self.solid[s] { idx } else { s };
                 let g = &self.f[s * Q..s * Q + Q];
-                let (mut rho, mut mx, mut my) = (0.0, 0.0, 0.0);
+                let (mut drho, mut mx, mut my) = (0.0, 0.0, 0.0);
                 for k in 0..Q {
-                    rho += g[k];
+                    drho += g[k];
                     mx += CXR[k] * g[k];
                     my += CYR[k] * g[k];
                 }
-                let (ux, uy) = (mx / rho, my / rho);
-                feq(i, 1.0, ux, uy) + g[i] - feq(i, rho, ux, uy)
+                let (ux, uy) = (mx / (1.0 + drho), my / (1.0 + drho));
+                feq_shifted(i, 0.0, ux, uy) + g[i] - feq_shifted(i, drho, ux, uy)
             }
             Boundary::FreeSlip => {
                 let (j, cx, cy) = if out_y {
@@ -474,13 +480,13 @@ impl Ctx<'_> {
             Some(p) => p[if out_y { x } else { y } as usize],
             None => 1.0,
         };
-        let rho = match self.inlet_rho {
+        let drho = match self.inlet_rho {
             // By the receiving cell (idx), as the floating density is, not the ghost node.
-            Some(r) => r[if out_y { idx % self.nx as usize } else { idx / self.nx as usize }] as Real,
+            Some(r) => (r[if out_y { idx % self.nx as usize } else { idx / self.nx as usize }] - 1.0) as Real,
             None if self.local_rho => self.f[idx * Q..idx * Q + Q].iter().sum(),
-            None => 1.0,
+            None => 0.0,
         };
-        feq(i, rho, k * ux, k * uy)
+        feq_shifted(i, drho, k * ux, k * uy)
     }
 
     /// Population arriving in direction `i` at fluid cell (x, y) whose upstream neighbour is
@@ -584,8 +590,7 @@ impl Lbm {
         assert!(nx >= 3 && ny >= 3, "grid must be at least 3x3");
         edges.validate();
         let n = nx * ny;
-        let eq = equilibrium(1.0, 0.0, 0.0);
-        let f: Vec<Real> = (0..n * Q).map(|k| eq[k % Q]).collect();
+        let f: Vec<Real> = vec![0.0; n * Q];
         let mut s = Lbm {
             nx,
             ny,
@@ -632,8 +637,9 @@ impl Lbm {
         &self.solid
     }
 
-    /// All populations after the last step, array-of-structs: `f[cell * 9 + i]`.
-    pub fn f(&self) -> &[Real] {
+    /// All populations after the last step, shifted by their rest value, f_i − w_i, and
+    /// array-of-structs: `f[cell * 9 + i]`. [`Lbm::populations`] gives the unshifted f_i.
+    pub fn f_shifted(&self) -> &[Real] {
         &self.f
     }
 
@@ -642,7 +648,7 @@ impl Lbm {
         let mut m = 0.0;
         for (k, &s) in self.solid.iter().enumerate() {
             if !s {
-                m += self.f[k * Q..k * Q + Q].iter().map(|&v| v as f64).sum::<f64>();
+                m += 1.0 + self.f[k * Q..k * Q + Q].iter().map(|&v| v as f64).sum::<f64>();
             }
         }
         m
@@ -675,11 +681,12 @@ impl Lbm {
         if fluid.is_empty() {
             return 0.0;
         }
-        let rho_bar = self.mass() / fluid.len() as f64;
+        // The stored populations are f_i − w_i, so the rest state is w_i·(ρ̄ − 1).
+        let drho_bar = self.mass() / fluid.len() as f64 - 1.0;
         let mut sum = 0.0f64;
         for &k in &fluid {
             for i in 0..Q {
-                let base = W[i] as f64 * rho_bar;
+                let base = W[i] as f64 * drho_bar;
                 let d = self.f[k * Q + i] as f64 - base;
                 sum += d * d;
                 self.f[k * Q + i] = (base + s * d) as Real;
@@ -689,10 +696,8 @@ impl Lbm {
         if let Some(w) = self.walls.as_mut() {
             for p in w.prev.iter_mut().chain(w.pre.iter_mut()) {
                 for i in 0..Q {
-                    if p[i] != 0.0 {
-                        let base = W[i] as f64 * rho_bar;
-                        p[i] = (base + s * (p[i] as f64 - base)) as Real;
-                    }
+                    let base = W[i] as f64 * drho_bar;
+                    p[i] = (base + s * (p[i] as f64 - base)) as Real;
                 }
             }
         }
@@ -734,7 +739,8 @@ impl Lbm {
         (sum / (cells.max(1) * Q) as f64).sqrt()
     }
 
-    /// The full dynamical state as one vector, for linearised spectra: the nine populations of
+    /// The full dynamical state as one vector, for linearised spectra: the nine shifted
+    /// populations f_i − w_i of
     /// every fluid cell in index order, then the stored previous-step halfway terms of the
     /// lagged CLI wall (slot by slot, cut directions in ascending order) once a step has
     /// allocated them. Solid cells are reset every step and carry no state.
@@ -802,14 +808,23 @@ impl Lbm {
 
     /// Set every cell to equilibrium at the density and velocity returned by `g(x, y)`.
     pub fn init(&mut self, mut g: impl FnMut(usize, usize) -> (Real, Real, Real)) {
+        self.init_deviation(|x, y| {
+            let (r, u, v) = g(x, y);
+            (r - 1.0, u, v)
+        });
+    }
+
+    /// [`Lbm::init`] from the density deviation δρ = ρ − 1. A small δρ (a pressure field)
+    /// passed this way keeps its 32-bit digits, which ρ itself would round to 6e-8.
+    pub fn init_deviation(&mut self, mut g: impl FnMut(usize, usize) -> (Real, Real, Real)) {
         for y in 0..self.ny {
             for x in 0..self.nx {
                 let k = self.idx(x, y);
-                let (r, u, v) = if self.solid[k] { (1.0, 0.0, 0.0) } else { g(x, y) };
-                let eq = equilibrium(r, u, v);
+                let (d, u, v) = if self.solid[k] { (0.0, 0.0, 0.0) } else { g(x, y) };
+                let eq = equilibrium_shifted(d, u, v);
                 self.f[k * Q..k * Q + Q].copy_from_slice(&eq);
                 self.f2[k * Q..k * Q + Q].copy_from_slice(&eq);
-                self.rho[k] = r;
+                self.rho[k] = 1.0 + d;
                 self.ux[k] = u;
                 self.uy[k] = v;
             }
@@ -1007,8 +1022,10 @@ impl Lbm {
     /// The nine populations f_i of one cell after the last step.
     pub fn populations(&self, x: usize, y: usize) -> [Real; Q] {
         let k = self.idx(x, y) * Q;
-        let mut out = [0.0; Q];
-        out.copy_from_slice(&self.f[k..k + Q]);
+        let mut out = W;
+        for (o, v) in out.iter_mut().zip(&self.f[k..k + Q]) {
+            *o += v;
+        }
         out
     }
 
@@ -1023,9 +1040,8 @@ impl Lbm {
     }
 
     fn reset_cell(&mut self, k: usize) {
-        let eq = equilibrium(1.0, 0.0, 0.0);
-        self.f[k * Q..k * Q + Q].copy_from_slice(&eq);
-        self.f2[k * Q..k * Q + Q].copy_from_slice(&eq);
+        self.f[k * Q..k * Q + Q].fill(0.0);
+        self.f2[k * Q..k * Q + Q].fill(0.0);
         self.rho[k] = 1.0;
         self.ux[k] = 0.0;
         self.uy[k] = 0.0;
@@ -1095,7 +1111,7 @@ impl Lbm {
             if self.solid[idx] {
                 continue;
             }
-            let rho: f64 = self.f[idx * Q..idx * Q + Q].iter().map(|&v| v as f64).sum();
+            let rho: f64 = 1.0 + self.f[idx * Q..idx * Q + Q].iter().map(|&v| v as f64).sum::<f64>();
             self.inlet_rho[k] += a as f64 * (rho - self.inlet_rho[k]);
         }
     }
@@ -1128,7 +1144,6 @@ impl Lbm {
         let sponge = self.sponge.as_deref();
         let g = self.force;
         let ff = self.force_field.as_deref();
-        let eq0 = equilibrium(1.0, 0.0, 0.0);
         // Pre-collision populations of the wall cells this step, for rules that read them next
         // step. Fetching is a pure function of the current state, so this pass gives exactly
         // the values the main loop computes.
@@ -1158,7 +1173,7 @@ impl Lbm {
                     let idx = y * nx + x;
                     let out = &mut fo[x * Q..x * Q + Q];
                     if solid[idx] {
-                        out.copy_from_slice(&eq0);
+                        out.fill(0.0);
                         rr[x] = 1.0;
                         uxr[x] = 0.0;
                         uyr[x] = 0.0;
@@ -1180,11 +1195,11 @@ impl Lbm {
                         }
                     }
 
-                    let mut rho = 0.0;
+                    let mut drho = 0.0;
                     let mut mx = 0.0;
                     let mut my = 0.0;
                     for i in 0..Q {
-                        rho += fi[i];
+                        drho += fi[i];
                         mx += CXR[i] * fi[i];
                         my += CYR[i] * fi[i];
                     }
@@ -1192,10 +1207,16 @@ impl Lbm {
                         Some(v) => (g[0] + v[idx][0], g[1] + v[idx][1]),
                         None => (g[0], g[1]),
                     };
+                    let rho = 1.0 + drho;
                     let inv = 1.0 / rho;
-                    let ux = (mx + 0.5 * fx) * inv;
-                    let uy = (my + 0.5 * fy) * inv;
-                    let fe = equilibrium(rho, ux, uy);
+                    // ρ and 1/ρ round to within 6e-8 of 1 in 32-bit floats, so u = j/ρ carries
+                    // a relative error that, with a slowly changing density, is the same in
+                    // every step. The equilibrium takes j itself for its linear term, so that
+                    // error does not build up in the momentum.
+                    let (jx, jy) = (mx + 0.5 * fx, my + 0.5 * fy);
+                    let ux = jx * inv;
+                    let uy = jy * inv;
+                    let fe = equilibrium_momentum(drho, jx, jy, ux, uy);
 
                     // Raw non-equilibrium stress Π = Σ c c (f − f_eq). The regularized collision
                     // rebuilds f_neq from exactly this Π (and the first moment below), so it
@@ -1274,12 +1295,15 @@ impl Lbm {
                     uyr[x] = uy;
 
                     // Momentum exchange: each wall link sends f*_ī out along c_ī and receives f_i
-                    // back along c_i, so the wall gains −c_i (f*_ī + f_i).
+                    // back along c_i, so the wall gains −c_i (f*_ī + f_i). The 2w_i of the shift
+                    // is added back; over a closed body it sums to zero, but not over one that
+                    // touches the domain edge.
                     if hit != 0 {
                         let own = &ctx.f[idx * Q..idx * Q + Q];
                         for i in 0..Q {
                             if hit & (1 << i) != 0 {
-                                let m = if SPECIAL { (own[OPP[i]] + fi[i]) as f64 } else { 2.0 * fi[i] as f64 };
+                                let m = 2.0 * W[i] as f64
+                                    + if SPECIAL { (own[OPP[i]] + fi[i]) as f64 } else { 2.0 * fi[i] as f64 };
                                 acc[0] -= m * CX[i] as f64;
                                 acc[1] -= m * CY[i] as f64;
                             }
