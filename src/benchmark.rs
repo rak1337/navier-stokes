@@ -167,6 +167,16 @@ pub fn setup(c: &Case) -> Sim {
     // The channel carries a pressure drop, so the inlet density must float with it; with
     // ρ fixed at 1 the mass flux would be off by a few per cent.
     l.inlet_local_density = true;
+    // NSIM_2D2_INLET=filtered:<k> low-passes the inlet density at rate k/nx instead. It damps
+    // the channel's start-up quarter-wave mode faster and leaves C_d,max and St within 0.1%
+    // (docs/verification.md §11); the floating inlet stays the default.
+    if let Ok(v) = std::env::var("NSIM_2D2_INLET") {
+        let k: f64 = v
+            .strip_prefix("filtered:")
+            .and_then(|k| k.parse().ok())
+            .expect("NSIM_2D2_INLET must be filtered:<k>");
+        l.inlet_density_filter = Some((k / nx as f64) as Real);
+    }
     let mut s = Sim::new(&format!("schafer-turek Re={}", c.re), l, c.u_mean as Real, d as Real);
     // Sim::new adds an inlet ramp and sponge layers. Keep the ramp and the outlet sponge, but
     // drop the inlet sponge: it raises the viscosity right in front of the cylinder.
