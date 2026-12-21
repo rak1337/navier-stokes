@@ -2,6 +2,15 @@
 
 All notable changes to this project. Versions follow [Semantic Versioning](https://semver.org).
 
+## 0.7.1 (2026-12-21)
+
+### Documentation
+
+- The README follows the standard layout shared by all rakshak.dev projects: quick start, features, usage,
+  how it works, validation, performance, known limits, development, releases and deployment. No solver changes and
+  no numbers moved.
+- The repository's website link points at navier-stokes.rakshak.dev.
+
 ## 0.7.0 (2026-12-11)
 
 ### Changed

@@ -1,29 +1,12 @@
-<p align="center">
-  <img src="docs/logo/logo.svg" width="128" height="128" alt="navier-stokes logo: streamlines bending round a cylinder and through a vortex street">
-</p>
+# navier-stokes
 
-<h1 align="center">navier-stokes</h1>
+A 2D incompressible flow solver in Rust, checked against exact solutions and published benchmarks, with a GPU studio
+that shows the Navier–Stokes equations at work while the flow runs.
 
-**A 2D incompressible flow solver in Rust, checked against exact solutions and published
-benchmarks, with a GPU studio that shows the Navier–Stokes equations at work while the flow runs.**
-
-Website: **[navier-stokes.rakshak.dev](https://navier-stokes.rakshak.dev)**, with renders, the race-car film and the verification results.
+**Live:** [navier-stokes.rakshak.dev](https://navier-stokes.rakshak.dev), with renders, the race-car film and the
+verification results
 
 ![nsim run racecar: streamlines and vortices behind a top-down open-wheel car at Re 1500](docs/racecar.png)
-
-`navier-stokes` solves the incompressible Navier–Stokes equations with the lattice Boltzmann
-method (D2Q9, regularized collision, Smagorinsky LES). One binary, `nsim`, does four things:
-
-| Command | What it does |
-| --- | --- |
-| `nsim studio` | Interactive app. The flow runs on the GPU; you can steer it, draw walls into it and measure each term of the equations live. |
-| `nsim run` | Batch run on the CPU. Writes PNG, GIF or MP4, a WAV sonification of the wake, a CSV of forces, and a `run.txt` with the machine and the cost of the run. |
-| `nsim validate` | Checks the solver against exact and benchmark answers. |
-| `nsim study` | Grid-convergence studies with the observed order of accuracy. |
-
-The method is derived in [docs/theory.md](docs/theory.md), the evidence that the code is right is
-in [docs/verification.md](docs/verification.md), and [docs/reading.md](docs/reading.md) is a
-reading path through the literature.
 
 ## Quick start
 
@@ -55,7 +38,7 @@ Render a scenario to files. This takes about a minute on an M4 Mac mini and writ
 
 `nsim list` shows every scenario, and `nsim run --help` shows every flag.
 
-## Prerequisites
+### Prerequisites
 
 | Need | For | Notes |
 | --- | --- | --- |
@@ -75,7 +58,23 @@ sudo apt install libxkbcommon-dev libwayland-dev libx11-dev libxcursor-dev libxr
 The studio runs under both Wayland and X11.
 </details>
 
-## Ways to run it
+## Features
+
+`navier-stokes` solves the incompressible Navier–Stokes equations with the lattice Boltzmann
+method (D2Q9, regularized collision, Smagorinsky LES). One binary, `nsim`, does four things:
+
+| Command | What it does |
+| --- | --- |
+| `nsim studio` | Interactive app. The flow runs on the GPU; you can steer it, draw walls into it and measure each term of the equations live. |
+| `nsim run` | Batch run on the CPU. Writes PNG, GIF or MP4, a WAV sonification of the wake, a CSV of forces, and a `run.txt` with the machine and the cost of the run. |
+| `nsim validate` | Checks the solver against exact and benchmark answers. |
+| `nsim study` | Grid-convergence studies with the observed order of accuracy. |
+
+The method is derived in [docs/theory.md](docs/theory.md), the evidence that the code is right is
+in [docs/verification.md](docs/verification.md), and [docs/reading.md](docs/reading.md) is a
+reading path through the literature.
+
+## Usage
 
 ### The studio (GPU)
 
@@ -183,7 +182,7 @@ for line in sim.summary() {
 To add a scenario, write a function in `src/scenarios.rs` that builds a `Sim` (grid, walls, edges,
 dye) and add it to `LIST`.
 
-## Scenarios
+### Scenarios
 
 | Scenario | What it shows | `--re` is measured on |
 | --- | --- | --- |
@@ -212,7 +211,7 @@ Results with the default settings:
 C_d and C_l are drag and lift divided by ½ρU²L. St = f·L/U is the shedding frequency. Nu is how
 much faster heat moves with convection than by conduction alone.
 
-### Race car: blockage and grid study
+#### Race car: blockage and grid study
 
 A car in a channel feels the walls. `--size` sets the car length as a fraction of the channel
 width, and the blockage (car width over channel width) is 0.49 times that. The car length was
@@ -236,7 +235,7 @@ Before 0.6.1 the race car's inlet let its density float, which made the channel 
 resonator: the drag swung between −9 and +11 and the figures quoted here were window-dependent.
 The inlet is now pinned like every other scenario's.
 
-### Ground effect: rolling versus fixed road
+#### Ground effect: rolling versus fixed road
 
 `ground-effect` puts the car on a road that rolls with the air, as on a real road or a wind
 tunnel's rolling belt, or on a road fixed to the car, as in a tunnel without one. Downforce
@@ -257,67 +256,6 @@ cells, 1500 × 375 grid, Re 3000, U 0.03, BGK, τ 0.509, LES C_s 0.17, 7–9.5 m
 Apple M4 Mac mini.
 
 ![Von Kármán vortex street behind the cylinder](docs/cylinder.png)
-
-## Performance
-
-Throughput is measured in MLUPS, millions of lattice-cell updates per second. `nsim run` prints it
-while running and writes the whole-run figure to `run.txt`. Measured on an Apple M4 Mac mini
-(10 cores, 16 GB, macOS 27.2.1):
-
-| Solver | Case | MLUPS |
-| --- | --- | --- |
-| CPU, 32-bit, 10 threads (rayon) | race car, 0.34 to 2.7 million cells | 99 to 112 |
-| GPU (Metal, wgpu), studio | race car | 400 to 609 |
-
-The CPU figure includes rendering and output. The default race car run, 1.36 million cells for
-92 000 steps, took 19m 37s at 106 MLUPS. The default cylinder (230 400 cells, 24 000 steps) took 51
-seconds at 109 MLUPS, the median of three runs that ranged from 44 to 60 seconds. Other programs
-were using part of the CPU during these runs. Peak memory for the 1.36 million cell grid was 283 MB.
-The CPU solver uses about 9 of the 10 cores; more cores and more memory bandwidth should scale it,
-but no other machine has been measured yet. If you run on another machine, the `machine` and `cost` lines of `run.txt` make the numbers comparable.
-
-## Validation
-
-`nsim validate` runs the fast checks in a few seconds, and `cargo test --release` runs them too.
-`nsim validate --full` adds the slow ones and takes about five minutes.
-
-| Case | Metric | Result | Limit |
-| --- | --- | --- | --- |
-| Poiseuille channel, 32 cells | relative L2 error | 2.9e-4 | 1e-2 |
-| Forced channel at τ = 0.55, 20 cells | relative L2 error | 3.6e-3 | 1e-2 |
-| Taylor–Green vortex, 64² | \|E/E_exact − 1\| | 1.3e-3 | 1e-2 |
-| Lid-driven cavity Re 100, 64² | max \|u/U − Ghia\| | 5.9e-3 | 2e-2 |
-| Lid-driven cavity Re 1000, 160² | max \|u/U − Ghia\| | 9.6e-3 | 4e-2 |
-| Cylinder wake Re 100, D = 20 | \|St − 0.175\| | 1.8e-3 (St 0.177) | 2e-2 |
-| Schäfer–Turek 2D-1 (Re 20), D = 20 | drag, pressure drop vs reference | 0.88%, 0.83% | 1.5% |
-| Schäfer–Turek 2D-2 (Re 100), D = 20 | peak drag, peak lift, Strouhal | 2.7%, 1.5%, 0.0006 | 4%, 3%, 0.005 |
-
-The last four rows are in `--full` only. The cylinder-wake reference sits above the unconfined
-0.165 because the channel blocks 12.5% of the flow.
-
-`nsim study` refines the grid and reports the observed order of accuracy:
-
-```bash
-./target/release/nsim study taylor-green -o out/study-tg
-```
-
-- **Taylor–Green** (exact solution): second order, observed orders 2.01, 2.00, 2.01, 2.00 in
-  64-bit floats. The 32-bit build stores f_i − w_i and follows it to N = 256 (error 7.9·10⁻⁵),
-  then stops improving at N = 512, its round-off floor.
-- **Schäfer–Turek 2D-1** with curved (Bouzidi) walls, 64-bit: drag and pressure drop converge at
-  order 2.2; the grid-converged drag is 5.573 against the reference 5.5795 (−0.11%).
-- **Schäfer–Turek 2D-2** (Re 100): with TRT the peak lift settles at 0.985 (D = 80), 1.5% below
-  the 1996 band but within 0.05% of the converged FEATFLOW finite-element value (0.9859). The
-  band, not the solver, is off. See [docs/verification.md](docs/verification.md) §4.4 and §8.4.
-
-### Determinism and reproducibility
-
-- A CPU run is deterministic: the same settings give a byte-identical `history.csv`, with any
-  thread count (checked on `cylinder` with 10 and 3 threads). `city` layouts take `--seed`. The race car numbers above can be reproduced with
-  `nsim run racecar --size 0.8` (0.4, 0.2, 0.1) and `--size 0.8 --detail 2`.
-- The GPU solver is checked step for step against the CPU solver in `tests/gpu.rs` (tolerance
-  2e-5). It is not bit-identical to the CPU, and GPU results can differ slightly between drivers.
-- Every `nsim run` writes its settings, results, machine and cost to `run.txt` next to the images.
 
 ## How it works
 
@@ -380,83 +318,66 @@ Each run prints its Mach number and τ.
   settle. Convection and cavities run 160k–200k steps by default.
 </details>
 
-## Project layout
+## Validation
 
-```mermaid
-flowchart LR
-    CLI["main.rs (nsim)"] --> SC[scenarios.rs]
-    Studio[studio/] --> SC
-    SC --> Sim[sim.rs]
-    Sim --> LBM["lbm.rs + lattice.rs (CPU)"]
-    Studio --> GPU["gpu/ (wgpu)"]
-    Sim --> Diag[diagnostics.rs]
-    CLI --> Out["render.rs, art.rs, output.rs, audio.rs"]
-    CLI --> Val["validation.rs, benchmark.rs, study.rs"]
-```
+`nsim validate` runs the fast checks in a few seconds, and `cargo test --release` runs them too.
+`nsim validate --full` adds the slow ones and takes about five minutes.
 
-| Path | Contents |
-| --- | --- |
-| `src/lattice.rs`, `src/lbm.rs` | D2Q9 lattice; solver kernel, boundaries, LES, sponge, forcing |
-| `src/sim.rs`, `src/scenarios.rs` | Sim wrapper (inlet ramp, force history, summary); built-in cases |
-| `src/geometry.rs`, `src/bodyart.rs` | Shapes (cylinder, NACA, car, buildings, image masks) and their vector drawing |
-| `src/scalar.rs`, `src/tracers.rs` | Dye and temperature transport; tracer particles |
-| `src/diagnostics.rs` | Forces, spectra, Nusselt number, energy |
-| `src/validation.rs`, `src/benchmark.rs`, `src/study.rs`, `src/errmodel.rs` | `nsim validate`, Schäfer–Turek benchmark, `nsim study`, the 2D-1 drag error model |
-| `src/render.rs`, `src/art.rs`, `src/mathtex.rs` | Views, the art view and its equation typesetter |
-| `src/output.rs`, `src/audio.rs`, `src/machine.rs` | PNG, GIF, MP4, WAV writers; sonification; machine and cost reporting |
-| `src/gpu/` | wgpu solver (`flow.rs`, WGSL in `shaders.rs`) and renderer |
-| `src/studio/` | The studio app: engine, analysis worker, term measurement, guide, UI |
-| `tests/` | `validation.rs` (benchmarks), `gpu.rs` (GPU against CPU), `knobs.rs` (studio settings) |
-| `docs/` | Theory, verification, reading list, images, logo |
-| `.github/workflows/ci.yml` | CI: tests on macOS and Linux, fast validation |
-| `paper/` | Methods paper on the damped CLI wall rule (`paper/paper.md`) and the JOSS software paper draft (`paper/joss/`) |
+| Case | Metric | Result | Limit |
+| --- | --- | --- | --- |
+| Poiseuille channel, 32 cells | relative L2 error | 2.9e-4 | 1e-2 |
+| Forced channel at τ = 0.55, 20 cells | relative L2 error | 3.6e-3 | 1e-2 |
+| Taylor–Green vortex, 64² | \|E/E_exact − 1\| | 1.3e-3 | 1e-2 |
+| Lid-driven cavity Re 100, 64² | max \|u/U − Ghia\| | 5.9e-3 | 2e-2 |
+| Lid-driven cavity Re 1000, 160² | max \|u/U − Ghia\| | 9.6e-3 | 4e-2 |
+| Cylinder wake Re 100, D = 20 | \|St − 0.175\| | 1.8e-3 (St 0.177) | 2e-2 |
+| Schäfer–Turek 2D-1 (Re 20), D = 20 | drag, pressure drop vs reference | 0.88%, 0.83% | 1.5% |
+| Schäfer–Turek 2D-2 (Re 100), D = 20 | peak drag, peak lift, Strouhal | 2.7%, 1.5%, 0.0006 | 4%, 3%, 0.005 |
 
-## Contributing
+The last four rows are in `--full` only. The cylinder-wake reference sits above the unconfined
+0.165 because the channel blocks 12.5% of the flow.
 
-Run the tests before sending a change:
+`nsim study` refines the grid and reports the observed order of accuracy:
 
 ```bash
-cargo test --release
+./target/release/nsim study taylor-green -o out/study-tg
 ```
 
-- A change to `lbm.rs`, `lattice.rs`, the boundaries or `diagnostics.rs` must also pass
-  `nsim validate --full`. Do not loosen a tolerance to get a pass; find the cause.
-- A change to the kernel needs MLUPS measured before and after, on the same machine.
-- New flow scenarios start from rest, use the inlet ramp and sponge (`Sim::with_inlets`), and keep
-  lattice velocities at or below 0.1.
-- Generated output goes to `out/`, which is ignored by git.
+- **Taylor–Green** (exact solution): second order, observed orders 2.01, 2.00, 2.01, 2.00 in
+  64-bit floats. The 32-bit build stores f_i − w_i and follows it to N = 256 (error 7.9·10⁻⁵),
+  then stops improving at N = 512, its round-off floor.
+- **Schäfer–Turek 2D-1** with curved (Bouzidi) walls, 64-bit: drag and pressure drop converge at
+  order 2.2; the grid-converged drag is 5.573 against the reference 5.5795 (−0.11%).
+- **Schäfer–Turek 2D-2** (Re 100): with TRT the peak lift settles at 0.985 (D = 80), 1.5% below
+  the 1996 band but within 0.05% of the converged FEATFLOW finite-element value (0.9859). The
+  band, not the solver, is off. See [docs/verification.md](docs/verification.md) §4.4 and §8.4.
 
-[CONTRIBUTING.md](CONTRIBUTING.md) has the full guide, including what evidence a pull request
-needs. CI runs the tests on macOS and Linux and the fast validation on Linux.
+### Determinism and reproducibility
 
-## Troubleshooting
+- A CPU run is deterministic: the same settings give a byte-identical `history.csv`, with any
+  thread count (checked on `cylinder` with 10 and 3 threads). `city` layouts take `--seed`. The race car numbers above can be reproduced with
+  `nsim run racecar --size 0.8` (0.4, 0.2, 0.1) and `--size 0.8 --detail 2`.
+- The GPU solver is checked step for step against the CPU solver in `tests/gpu.rs` (tolerance
+  2e-5). It is not bit-identical to the CPU, and GPU results can differ slightly between drivers.
+- Every `nsim run` writes its settings, results, machine and cost to `run.txt` next to the images.
 
-<details>
-<summary>The run stops with "unstable", NaN or negative density</summary>
+## Performance
 
-Lower `--re`, raise `--les` (for example 0.18), lower `--u`, or refine with `--detail 1.5`.
-</details>
+Throughput is measured in MLUPS, millions of lattice-cell updates per second. `nsim run` prints it
+while running and writes the whole-run figure to `run.txt`. Measured on an Apple M4 Mac mini
+(10 cores, 16 GB, macOS 27.2.1):
 
-<details>
-<summary>The studio does not open on Linux</summary>
+| Solver | Case | MLUPS |
+| --- | --- | --- |
+| CPU, 32-bit, 10 threads (rayon) | race car, 0.34 to 2.7 million cells | 99 to 112 |
+| GPU (Metal, wgpu), studio | race car | 400 to 609 |
 
-Install the libraries under Prerequisites and check that a Vulkan or GL driver is present
-(`vulkaninfo` or `glxinfo`). Use the headless build if there is no GPU.
-</details>
-
-<details>
-<summary><code>--video</code> writes a GIF instead</summary>
-
-ffmpeg is not on your `PATH`. Install it, or keep the GIF. A full race car GIF is about 70 MB;
-the MP4 is a few MB.
-</details>
-
-<details>
-<summary>The 32-bit Taylor–Green study stops converging at N = 512</summary>
-
-That is the 32-bit round-off floor, near an error of 10⁻⁴. Build with
-`--no-default-features --features f64`.
-</details>
+The CPU figure includes rendering and output. The default race car run, 1.36 million cells for
+92 000 steps, took 19m 37s at 106 MLUPS. The default cylinder (230 400 cells, 24 000 steps) took 51
+seconds at 109 MLUPS, the median of three runs that ranged from 44 to 60 seconds. Other programs
+were using part of the CPU during these runs. Peak memory for the 1.36 million cell grid was 283 MB.
+The CPU solver uses about 9 of the 10 cores; more cores and more memory bandwidth should scale it,
+but no other machine has been measured yet. If you run on another machine, the `machine` and `cost` lines of `run.txt` make the numbers comparable.
 
 ## Known limits
 
@@ -489,14 +410,88 @@ That is the 32-bit round-off floor, near an error of 10⁻⁴. Build with
   under-resolved.
 - **Performance measured on one machine** so far (Apple M4 Mac mini).
 
-## Roadmap
+## Troubleshooting
+
+<details>
+<summary>The run stops with "unstable", NaN or negative density</summary>
+
+Lower `--re`, raise `--les` (for example 0.18), lower `--u`, or refine with `--detail 1.5`.
+</details>
+
+<details>
+<summary>The studio does not open on Linux</summary>
+
+Install the libraries under Prerequisites and check that a Vulkan or GL driver is present
+(`vulkaninfo` or `glxinfo`). Use the headless build if there is no GPU.
+</details>
+
+<details>
+<summary><code>--video</code> writes a GIF instead</summary>
+
+ffmpeg is not on your `PATH`. Install it, or keep the GIF. A full race car GIF is about 70 MB;
+the MP4 is a few MB.
+</details>
+
+<details>
+<summary>The 32-bit Taylor–Green study stops converging at N = 512</summary>
+
+That is the 32-bit round-off floor, near an error of 10⁻⁴. Build with
+`--no-default-features --features f64`.
+</details>
+
+## Development
+
+```bash
+cargo test --release           # unit and integration tests
+./target/release/nsim validate --full   # the full validation suite
+```
+
+### Project layout
+
+```mermaid
+flowchart LR
+    CLI["main.rs (nsim)"] --> SC[scenarios.rs]
+    Studio[studio/] --> SC
+    SC --> Sim[sim.rs]
+    Sim --> LBM["lbm.rs + lattice.rs (CPU)"]
+    Studio --> GPU["gpu/ (wgpu)"]
+    Sim --> Diag[diagnostics.rs]
+    CLI --> Out["render.rs, art.rs, output.rs, audio.rs"]
+    CLI --> Val["validation.rs, benchmark.rs, study.rs"]
+```
+
+| Path | Contents |
+| --- | --- |
+| `src/lattice.rs`, `src/lbm.rs` | D2Q9 lattice; solver kernel, boundaries, LES, sponge, forcing |
+| `src/sim.rs`, `src/scenarios.rs` | Sim wrapper (inlet ramp, force history, summary); built-in cases |
+| `src/geometry.rs`, `src/bodyart.rs` | Shapes (cylinder, NACA, car, buildings, image masks) and their vector drawing |
+| `src/scalar.rs`, `src/tracers.rs` | Dye and temperature transport; tracer particles |
+| `src/diagnostics.rs` | Forces, spectra, Nusselt number, energy |
+| `src/validation.rs`, `src/benchmark.rs`, `src/study.rs`, `src/errmodel.rs` | `nsim validate`, Schäfer–Turek benchmark, `nsim study`, the 2D-1 drag error model |
+| `src/render.rs`, `src/art.rs`, `src/mathtex.rs` | Views, the art view and its equation typesetter |
+| `src/output.rs`, `src/audio.rs`, `src/machine.rs` | PNG, GIF, MP4, WAV writers; sonification; machine and cost reporting |
+| `src/gpu/` | wgpu solver (`flow.rs`, WGSL in `shaders.rs`) and renderer |
+| `src/studio/` | The studio app: engine, analysis worker, term measurement, guide, UI |
+| `tests/` | `validation.rs` (benchmarks), `gpu.rs` (GPU against CPU), `knobs.rs` (studio settings) |
+| `docs/` | Theory, verification, reading list, images, logo |
+| `.github/workflows/ci.yml` | CI: tests on macOS and Linux, fast validation |
+| `paper/` | Methods paper on the damped CLI wall rule (`paper/paper.md`) and the JOSS software paper draft (`paper/joss/`) |
+
+## Releases and deployment
+
+- The version is in `Cargo.toml` (and `CITATION.cff`); each release is described in [CHANGELOG.md](CHANGELOG.md),
+  which follows [Semantic Versioning](https://semver.org).
+- navier-stokes.rakshak.dev is a static Cloudflare Worker (`wrangler.toml`): Cloudflare Workers Builds runs
+  `./scripts/build-site.sh` and `npx wrangler deploy` on every push to `main`, serving `site/` and its media.
+
+### Roadmap
 
 - 3D D3Q19 with the same regularized LES collision
 - Grid refinement near bodies
 - Moving and rotating bodies (wheels, rotors, flapping wings)
 - A multiphase model (Shan–Chen) for droplets and free surfaces
 
-## Citation
+### Citation
 
 A paper is in preparation in `paper/`. Until it is published, cite the repository.
 [CITATION.cff](CITATION.cff) has the same entry, and GitHub shows it under "Cite this repository":
@@ -507,9 +502,27 @@ A paper is in preparation in `paper/`. Until it is published, cite the repositor
   author  = {Rakshak},
   year    = {2026},
   url     = {https://github.com/rak1337/navier-stokes},
-  version = {0.7.0}
+  version = {0.7.1}
 }
 ```
+
+## Contributing
+
+Run the tests before sending a change:
+
+```bash
+cargo test --release
+```
+
+- A change to `lbm.rs`, `lattice.rs`, the boundaries or `diagnostics.rs` must also pass
+  `nsim validate --full`. Do not loosen a tolerance to get a pass; find the cause.
+- A change to the kernel needs MLUPS measured before and after, on the same machine.
+- New flow scenarios start from rest, use the inlet ramp and sponge (`Sim::with_inlets`), and keep
+  lattice velocities at or below 0.1.
+- Generated output goes to `out/`, which is ignored by git.
+
+[CONTRIBUTING.md](CONTRIBUTING.md) has the full guide, including what evidence a pull request
+needs. CI runs the tests on macOS and Linux and the fast validation on Linux.
 
 ## License
 
