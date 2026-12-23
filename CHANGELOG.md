@@ -2,6 +2,30 @@
 
 All notable changes to this project. Versions follow [Semantic Versioning](https://semver.org).
 
+## 0.7.2 (2026-12-24)
+
+Paper and documentation only: no solver changes, and no measured numbers moved.
+
+### Added
+
+- `paper/arxiv/`: the paper on the lagged halfway term as LaTeX and PDF, with the submission
+  metadata. It has not been submitted anywhere yet.
+- The paper states how AI tools were used, and cites d'Humières and Ginzburg (2009) and
+  Khirevich et al. (2015) properly.
+
+### Fixed
+
+- The full delay β = 1 meets the reflection bound only at q = ½, not for every q > ½ (paper §7,
+  `docs/verification.md` §8.5).
+- The frequencies ω/π quoted for q > ½ are where |R| peaks with β 2% above the bound, and the
+  last two are 0.022 and 0.006, not 0.023 and 0.007 (paper §4.1, `docs/verification.md` §8.7).
+- The Jacobian's central differences have truncation error O(h²) ≈ 10⁻¹²; the step is not
+  quadratic in the populations, since it divides by the density.
+- Clearer wording: bulk attenuation is per cell of gap, there and back; the lift ripple is a
+  peak-to-peak swing; C_l,max at D = 80 agrees with the reference to 0.05% with damped CLI and
+  0.07% with Bouzidi.
+- The paper no longer says damped CLI damps q = ½ most strongly.
+
 ## 0.7.1 (2026-12-21)
 
 ### Documentation

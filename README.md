@@ -475,7 +475,7 @@ flowchart LR
 | `tests/` | `validation.rs` (benchmarks), `gpu.rs` (GPU against CPU), `knobs.rs` (studio settings) |
 | `docs/` | Theory, verification, reading list, images, logo |
 | `.github/workflows/ci.yml` | CI: tests on macOS and Linux, fast validation |
-| `paper/` | Methods paper on the damped CLI wall rule (`paper/paper.md`) and the JOSS software paper draft (`paper/joss/`) |
+| `paper/` | Methods paper on the damped CLI wall rule (`paper/paper.md`, LaTeX and PDF in `paper/arxiv/`) and the JOSS software paper draft (`paper/joss/`) |
 
 ## Releases and deployment
 
@@ -502,7 +502,7 @@ A paper is in preparation in `paper/`. Until it is published, cite the repositor
   author  = {Rakshak},
   year    = {2026},
   url     = {https://github.com/rak1337/navier-stokes},
-  version = {0.7.1}
+  version = {0.7.2}
 }
 ```
 
