@@ -728,8 +728,8 @@ the §4.4 schedule (60 convective times of warm-up, 30 measured), Re = 100.
 | 20 | 0.0075 (0.5045) | damped CLI | 3.3370 | 0.9934 | 0.2995 | 1.1e-3 | 4.7e-3 |
 
 The lift ripple is half the second difference of C_l between consecutive steps, over the
-measured window. It passes a period-2 signal in full and the shedding (hundreds to thousands
-of steps per period) hardly at all.
+measured window. It returns the peak-to-peak swing of a period-2 signal and hardly any of the
+shedding (hundreds to thousands of steps per period).
 
 * **The lag costs nothing measurable.** Down to τ = 0.509, damped CLI and plain CLI agree to
   0.03% in C_d,max, 0.1% in C_l,max and to all digits in St.
@@ -747,7 +747,7 @@ of steps per period) hardly at all.
   to 80 it moves by only +0.003, so the shortfall is not under-resolution, and the two wall
   rules agree to 2e-4, so it is not the wall rule. Against the converged finite-element value on
   the benchmark's FEATFLOW page (C_l,max = 0.9859–0.9860, §4 "Reference values") the D = 80 runs
-  differ by 0.05%: the band, not the solver, is off.
+  differ by 0.05% (damped CLI) and 0.07% (Bouzidi): the band, not the solver, is off.
 * At D = 80 both rules' ripple is flat between the two halves of the window, and damped CLI's
   is 30% below Bouzidi's.
 
@@ -786,16 +786,17 @@ NSIM_2D2_RIPPLE=1 nsim study cylinder-2d2 --d 80 --walls cli-damped --collision 
 The probes above find one mode by power iteration or a twin run. `nsim study spectrum` instead
 builds the Jacobian of one step about a steady state, over the fluid populations and the lagged
 wall history (`Lbm::state`), by central differences, and computes all its eigenvalues
-(`src/linalg.rs`: Householder Hessenberg reduction, then shifted complex QR). The step is
-quadratic in the populations at most, so the differences are exact to about 1e-12 in the 64-bit
-build. Two geometries are offered: the closed box of §8.2 (`--sides corner|flat|all`) and a flat
-channel of `--box` cells between two walls a distance q from the end cells, three cells long and
-periodic along the walls (`--sides channel`), with an optional planar Poiseuille flow
-(`--flow`, peak speed). The MMS annulus prints its spectrum at the converged state when
-`NSIM_MMS_SPECTRUM` is set (`cli` swaps in plain CLI there, since its steady state is the same and
-it does not converge on its own). The study reports the mass mode (the real eigenvalue nearest 1),
-the leading eigenvalue apart from it, and the leading period-2 eigenvalue (|arg λ| > 0.9π). Rates
-below are ln|λ| per step, TRT with Λ = 3/16, β fixed (`NSIM_CLI_LAG_SLOPE=0`) unless stated.
+(`src/linalg.rs`: Householder Hessenberg reduction, then shifted complex QR). The step divides
+by the density, so it is not polynomial in the populations; the truncation error of the
+differences is O(h²) ≈ 1e-12 at the step h = 1e-6 used, in the 64-bit build. Two geometries are
+offered: the closed box of §8.2 (`--sides corner|flat|all`) and a flat channel of `--box` cells
+between two walls a distance q from the end cells, three cells long and periodic along the walls
+(`--sides channel`), with an optional planar Poiseuille flow (`--flow`, peak speed). The MMS
+annulus prints its spectrum at the converged state when `NSIM_MMS_SPECTRUM` is set (`cli` swaps
+in plain CLI there, since its steady state is the same and it does not converge on its own). The
+study reports the mass mode (the real eigenvalue nearest 1), the leading eigenvalue apart from
+it, and the leading period-2 eigenvalue (|arg λ| > 0.9π). Rates below are ln|λ| per step, TRT
+with Λ = 3/16, β fixed (`NSIM_CLI_LAG_SLOPE=0`) unless stated.
 
 **Agreement with the probes.** In the 12 × 12 flat box at τ = 2, β = ¼, the spectrum gives
 +3.13e-2 per step at q = 0.01 (probe: +0.031), unstable at q = 0.015 (+8.6e-3) and stable at
@@ -922,8 +923,9 @@ the rest scans of §8.3:
   the full ¼ is used only from q = ⅛, above the 1/14 that ¼ needs. (The 1 − q cap is for the
   low-frequency bound of §8.7 on q > ½; at q < ½ it never binds.)
 * s = 4 leaves it for every q < 1/14, matching the failures at q = 0.02–0.06 for τ = 12–32.
-* The full delay, β = 1, needs q > ½ and is unstable at large τ on every link with q < ½; at
-  τ = 2 it already fails for q < 0.052.
+* The full delay, β = 1, damps the period-2 wave only for q > ½, and is unstable at large τ on
+  every link with q < ½; at τ = 2 it already fails for q < 0.052. For q > ½ it breaks the
+  low-frequency bound of §8.7, which it meets only at q = ½.
 
 The dead-beat value is not an optimum at finite τ. At q = 0.05 (dead-beat β = 0.091, bound 0.182)
 the period-2 rate falls monotonically with β up to the bound at τ = 0.8 (−9.2e-3 at β = 0.02 to
@@ -1040,11 +1042,12 @@ R(1) = 1 at every β (mass is conserved at rest), and |R| ≤ 1 for all ω exact
 
 0 ≤ β ≤ 4·min(q, 1 − q)/(1 + 2q).
 
-For q < ½ this is the period-2 bound of §8.5, reached at ω = π. For q > ½, where κ < 0, the
-first frequency to exceed |R| = 1 is a low one (ω/π = 0.09, 0.037, 0.023 and 0.007 at q = 0.6,
-0.8, 0.9 and 0.99): the lag pumps long sound waves on links whose wall lies near the next cell.
-β = ¼ violates it for q > 5/6, and the old default min(¼, 2q) has no cap there. The current
-default min(¼, 2q, 1 − q) is inside it for every q, since 1 − q < 4(1 − q)/(1 + 2q) when q < 3/2.
+For q < ½ this is the period-2 bound of §8.5, reached at ω = π. For q > ½, where κ < 0, low
+frequencies are the first to exceed |R| = 1 (with β 2% above the bound, |R| peaks at ω/π = 0.09,
+0.037, 0.022 and 0.006 at q = 0.6, 0.8, 0.9 and 0.99): the lag pumps long sound waves on links
+whose wall lies near the next cell. β = ¼ violates it for q > 5/6, and the old default min(¼,
+2q) has no cap there. The current default min(¼, 2q, 1 − q) is inside it for every q, since 1 −
+q < 4(1 − q)/(1 + 2q) when q < 3/2.
 
 This explains the marginal growth of §8.3 at q = 0.99, τ = 0.505. In the flat channel at rest,
 τ = 0.505, leading rate per step for three versions of the default:
@@ -1109,8 +1112,8 @@ q = 0.7 it is not the right scaling (see below) and falls to 6.2 at q = 0.55, τ
 One wall's reflection R_wall follows from the two D1Q3 bulk roots at each λ, and a channel mode
 satisfies R_wall²(z_r/z_l)^H = 1 exactly, with H = w − 1 + 2q (checked against the dense
 eigenvalue to 1e-8). At low frequency ln|R_wall| = a(β, q, τ)ω² + O(ω⁴), and the bulk attenuates
-the wave by ln|z_l/z_r| = (2ν/c_s³)ω² + O(ω⁴) per cell. For the fundamental, ω = πc_s/H, the ω²
-cancels and the threshold is
+the wave by ln|z_l/z_r| = (2ν/c_s³)ω² + O(ω⁴) per cell of gap, there and back. For the
+fundamental, ω = πc_s/H, the ω² cancels and the threshold is
 
 a(β_c, q, τ) = νH/c_s³.
 

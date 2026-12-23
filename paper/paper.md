@@ -130,8 +130,8 @@ momentum, spread over the annulus.
 
 **The spectrum.** Let J be the Jacobian of one step about the converged state, over the
 populations and the lagged wall history. The product J·v is the central difference
-(S(x + hv) − S(x − hv))/2h of the step S, exact to about 10⁻¹² because S is at most quadratic in
-f. Arnoldi iteration on P = (I − J)/2 maps the period-2 branch of J near −1 to P's dominant
+(S(x + hv) − S(x − hv))/2h of the step S, with truncation error O(h²) ≈ 10⁻¹² at h = 10⁻⁶.
+Arnoldi iteration on P = (I − J)/2 maps the period-2 branch of J near −1 to P's dominant
 eigenvalues near 1, and the mass and slow viscous modes near +1 to about 0. At N = 16 it gives
 the staggered eigenvalue of the dense spectrum to 10⁻¹² in |λ|. At N = 64, τ = 0.8 and Re = 5 it
 gives a plain-CLI rate ln|λ| of +8.30·10⁻⁶ per step. A twin run perturbed by 10⁻⁹ and rescaled
@@ -211,9 +211,9 @@ exactly when the linear factor is non-negative at c = ±1, that is
 
 For q < ½ the binding end is c = −1, the period-2 wave, where R(−1) = −1 + 2β/(1 − κ). Plain CLI
 (β = 0) has R(−1) = −1: the neutral staggered invariant. Any β inside (5) damps it, and
-β = 2q/(1 + 2q) is dead-beat. For q > ½, where κ < 0, the binding end is c = 1, and the first
-frequency to exceed |R| = 1 is a low one: ω/π = 0.09, 0.037, 0.023 and 0.007 at q = 0.6, 0.8,
-0.9 and 0.99.
+β = 2q/(1 + 2q) is dead-beat. For q > ½, where κ < 0, the binding end is c = 1, and low
+frequencies are the first to exceed |R| = 1: with β 2% above the bound, |R| peaks at
+ω/π = 0.09, 0.037, 0.022 and 0.006 at q = 0.6, 0.8, 0.9 and 0.99.
 
 **Check.** In a 12-cell flat channel with a fixed β, the smallest stable q found by bisection on
 the exact spectrum rises with τ to the bound (5): at β = ¼ it is β/25.9 at τ = 2, β/5.80 at
@@ -258,7 +258,7 @@ q ≥ 0.7. For q < ½ the threshold is 0.84–0.98 at every τ tested, far above
 D1Q3 bulk has two solutions v z^x. One wall fixes their amplitude ratio, a reflection
 coefficient R_wall. A channel mode satisfies R_wall²(z_r/z_l)^H = 1 exactly, with
 H = w − 1 + 2q. At low frequency ln|R_wall| = a(β, q, τ)ω² + O(ω⁴), and the bulk attenuates
-the wave by (2ν/c_s³)ω² per cell. For the fundamental, ω = πc_s/H, the ω² cancels, and the
+the wave by (2ν/c_s³)ω² per cell of gap, there and back. For the fundamental, ω = πc_s/H, the ω² cancels, and the
 threshold is
 
 a(β_c, q, τ) = νH/c_s³.     (6)
@@ -353,8 +353,8 @@ approaches from above, 1.6% high at L = 128. Richardson extrapolation from L = 2
 The lag changes unsteady solutions at order ∂f/∂t. The 2D-2 benchmark of @Schafer1996, the
 periodic wake of a cylinder at Re = 100, measures how much. Runs use TRT in 32-bit floats,
 60 convective times of warm-up and 30 measured. The "ripple" is half the second difference of
-the lift between consecutive steps, which passes a period-2 signal in full and the shedding
-hardly at all.
+the lift between consecutive steps, which returns the peak-to-peak swing of a period-2
+signal and hardly any of the shedding.
 
 | D | Ū (τ) | walls | C_d,max | C_l,max | St | ripple rms | ripple max |
 | ---: | --- | --- | ---: | ---: | ---: | ---: | ---: |
@@ -372,7 +372,7 @@ Down to τ = 0.509 damped and plain CLI agree to 0.03% in C_d,max and 0.1% in C_
 grows between the two halves of the record; damped CLI's is flat (1.19·10⁻³ and 1.20·10⁻³) and
 below Bouzidi's. At D = 80 both rules are inside the reference band for C_d,max (3.22–3.24) and
 St, and C_l,max agrees with the converged finite-element value 0.9859–0.9860 of the benchmark's
-FEATFLOW series to 0.05%.
+FEATFLOW series to 0.05% with damped CLI and 0.07% with Bouzidi.
 
 The same cylinder turning at surface speed Ū (D = 20, τ = 0.518) drives plain CLI's staggered
 mode to a lift ripple 700 times damped CLI's, while damped CLI's ripple is the same as for the
@@ -382,7 +382,7 @@ smallest ripple of the five rules tested, and its forces agree with plain CLI an
 
 # 7. Comparison with prior remedies
 
-**The full delay** of @Ginzburg2008 [Eq. 5.30] is β = 1 in (2). It satisfies (5) only for q > ½.
+**The full delay** of @Ginzburg2008 [Eq. 5.30] is β = 1 in (2). It satisfies (5) only at q = ½.
 In the box at rest over τ = 0.505–4 it has 61 of 144 configurations unstable, and on the annulus
 at N = 128 it diverges within 2,048 steps for τ = 0.51–0.6 and settles on a wrong state at τ = 2
 (L2 = 0.52); it converges at τ = 0.65–1.4.
@@ -404,7 +404,8 @@ at τ = 0.8 the period-2 rate per step is:
 
 Each corrected branch is unstable on the wrong side of q = ½, so the switch is essential, and at
 q = ½ both reduce to halfway bounce-back and leave the staggered mode exactly neutral at every τ
-from 0.505 to 8. Damped CLI needs no switch and damps q = ½ most strongly; it is weakest near
+from 0.505 to 8. Damped CLI needs no switch and damps the mode at q = ½, where both
+corrected rules leave it neutral; it is weakest near
 q → 0 and q → 1, where (3) reduces the lag. With flow on the annulus MGLI, damped CLI and Bouzidi
 all have negative Lyapunov exponents at N = 64 and 128, Re = 5 and 20, τ = 0.505 and 0.8. MGLI
 stores the pre-collision populations of boundary nodes; damped CLI stores one value per wall
@@ -435,7 +436,7 @@ For prior partial lags of the halfway term we read @Ginzburg2008, @Ginzburg2008b
 delay in them is the full one, β = 1, and every partial blend of time levels acts on the
 neighbour term. A search of the 547 works that OpenAlex lists as citing @Ginzburg2008, by title,
 abstract and indexed full text, found no partial lag either. We have not read @Cornubert1991,
-d'Humières and Ginzburg (2009) or Khirevich, Ginzburg and Tallarek (2015).
+@dHumieres2009 or @Khirevich2015.
 
 # 9. Reproducibility
 
@@ -461,5 +462,10 @@ NSIM_2D2_RIPPLE=1 nsim study cylinder-2d2 --d 20 --walls cli-damped --collision 
 `NSIM_CLI_LAG`, `NSIM_CLI_LAG_SLOPE`, `NSIM_CLI_LAG_TOP` and `NSIM_CLI_LAG_VISC` override β and
 the three caps of (3). The tests `damped_cli_gap_modes_stay_damped_near_half`,
 `mgli_family_has_cli_steady_state` and `rotating_wall_couette_flow` check the main claims.
+
+# Use of AI tools
+
+Claude (Anthropic), used through Claude Code, assisted with writing the solver, the analysis
+scripts, the tests, the literature search and the text of this paper.
 
 # References
