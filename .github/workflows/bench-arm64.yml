@@ -1,0 +1,25 @@
+name: Kernel benchmark (temporary)
+on:
+  push:
+    branches: [bench/arm64-kernel]
+permissions:
+  contents: read
+jobs:
+  arm64:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: new }
+      - uses: actions/checkout@v4
+        with: { path: old, ref: main }
+      - uses: dtolnay/rust-toolchain@stable
+      - run: |
+          cp new/examples/bits.rs old/examples/
+          for d in old new; do (cd $d && cargo build --release --no-default-features --example bits --example kernel_bench); done
+          sysctl -n machdep.cpu.brand_string hw.ncpu; uname -m; rustc --version
+          for d in old new; do ./$d/target/release/examples/bits > $d.txt; done
+          wc -l old.txt; cmp old.txt new.txt && echo "BITS SAME"
+          for i in 1 2 3 4 5 6 7; do for d in old new; do echo "les $d $(./$d/target/release/examples/kernel_bench 800 425 200 5 | tail -1)"; done; done
+          for i in 1 2 3 4 5; do for d in old new; do echo "one-thread $d $(RAYON_NUM_THREADS=1 ./$d/target/release/examples/kernel_bench 800 425 100 5 | tail -1)"; done; done
+          for i in 1 2 3; do for d in old new; do echo "bgk $d $(BGK=1 CS=0 ./$d/target/release/examples/kernel_bench 800 425 200 5 | tail -1)"; done; done
