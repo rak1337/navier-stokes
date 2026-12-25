@@ -5,18 +5,37 @@ on:
     branches: [main]
   pull_request:
 
+# A newer push to the same branch replaces the run it makes pointless.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 env:
   CARGO_TERM_COLOR: always
 
 jobs:
   headless:
-    name: Linux, headless (tests and validation)
+    name: Linux, headless (tests)
     runs-on: ubuntu-24.04
+    env: &test-profile
+      # Release turns on link-time optimisation, which here means optimising the solver again for each
+      # test binary. The tests don't need it. Rust never reorders floating point, so the numbers are the
+      # same; `validate` below still checks the solver exactly as it ships.
+      CARGO_PROFILE_RELEASE_LTO: "off"
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: 16
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - run: cargo test --release --no-default-features
+
+  validate:
+    name: Linux, headless (validation, as shipped)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
       - run: cargo build --release --no-default-features
       - run: ./target/release/nsim validate
 
@@ -33,6 +52,7 @@ jobs:
   macos:
     name: macOS, full build and tests
     runs-on: macos-latest
+    env: *test-profile
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
