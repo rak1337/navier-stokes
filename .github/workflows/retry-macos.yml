@@ -1,7 +1,7 @@
 name: Retry macOS when no runner came
 
 # GitHub sometimes has no free macOS runner. The job then waits 15 minutes without starting and the run
-# goes red, though no code ran. This asks for that one job again, twice at most. A job that got a runner
+# goes red, though no code ran. This asks for that one job again, three times at most. A job that got a runner
 # and failed is never retried, so a real failure stays red.
 on:
   workflow_run:
@@ -15,7 +15,7 @@ jobs:
   retry:
     if: >-
       contains(fromJSON('["failure", "cancelled"]'), github.event.workflow_run.conclusion)
-      && github.event.workflow_run.run_attempt < 3
+      && github.event.workflow_run.run_attempt < 4
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
