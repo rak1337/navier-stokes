@@ -190,7 +190,7 @@ struct RunArgs {
     #[arg(long)]
     live: bool,
     /// Frames per second for GIF/MP4/audio timing.
-    #[arg(long, default_value_t = 30)]
+    #[arg(long, default_value_t = 30, value_parser = clap::value_parser!(u32).range(1..))]
     fps: u32,
     /// Worker threads (default: all cores).
     #[arg(long)]
