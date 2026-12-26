@@ -27,6 +27,8 @@ All notable changes to this project. Versions follow [Semantic Versioning](https
 - `NSIM_MMS_COUETTE=1 nsim study mms` refuses staircase walls, which cannot rotate: the run had
   nothing to drive it, and its error was 100%.
 - `nsim run rayleigh-benard` says that `--re` is not used. `--ra` and `--pr` set that flow.
+- `examples/collision_stability.rs` checks the last step too. A run that blew up in its last 500 steps
+  was reported as ok.
 - `nsim run --fps 0` is refused. With `--audio` it used to panic.
 
 ## 0.7.2 (2026-12-24)
