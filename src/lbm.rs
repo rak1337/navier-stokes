@@ -183,6 +183,9 @@ pub struct Lbm {
     pub force: [Real; 2],
     /// Optional per-cell body force added to `force` (e.g. buoyancy).
     pub force_field: Option<Vec<[Real; 2]>>,
+    /// Work on blocks of [`LANES`] cells where no wall or edge is near (on by default). Turning it
+    /// off runs every cell through the scalar loop; the results are bit-identical either way.
+    pub lanes: bool,
     pub edges: Edges,
     /// Force exerted by the fluid on all obstacle cells during the last step (momentum exchange).
     pub obstacle_force: [f64; 2],
@@ -585,6 +588,159 @@ impl Ctx<'_> {
     }
 }
 
+/// Cells the vector path handles at once.
+const LANES: usize = 8;
+type Lane = [Real; LANES];
+
+/// Whether `LANES` cells from `idx` and all their neighbours are fluid. The caller makes sure
+/// that the block is at least one cell away from every edge.
+#[inline(always)]
+fn open_block(solid: &[bool], idx: usize, nx: usize) -> bool {
+    let row = |k: usize| solid[k - 1..k + LANES + 1].iter().fold(false, |a, &b| a | b);
+    !(row(idx - nx) | row(idx) | row(idx + nx))
+}
+
+/// `LANES` neighbouring fluid cells away from walls and edges. [`Block::collide`] does the same
+/// operations in the same order as the cell-by-cell loop in `step_impl`, so its results are
+/// bit-identical; working on lanes lets the compiler use vector instructions. A change to the
+/// arithmetic in one must be made in the other: `tests/lanes.rs` fails when they differ.
+struct Block<'a> {
+    /// Populations from the cell up-left of the block to the one down-right of it.
+    f: &'a [Real],
+    nx: usize,
+    tau: Lane,
+    fx: Lane,
+    fy: Lane,
+    cs2: Real,
+    reg: bool,
+    magic: Option<Real>,
+}
+
+impl Block<'_> {
+    #[inline(always)]
+    fn collide(&self, out: &mut [Real; LANES * Q]) -> (Lane, Lane, Lane) {
+        let mut fi = [[0.0 as Real; LANES]; Q];
+        for i in 0..Q {
+            let first = (((1 - CY[i]) as usize) * self.nx + (1 - CX[i]) as usize) * Q;
+            let src = &self.f[first..first + LANES * Q];
+            for l in 0..LANES {
+                fi[i][l] = src[l * Q + i];
+            }
+        }
+        let (fx, fy) = (&self.fx, &self.fy);
+        let (mut drho, mut mx, mut my) = ([0.0 as Real; LANES], [0.0 as Real; LANES], [0.0 as Real; LANES]);
+        for i in 0..Q {
+            for l in 0..LANES {
+                drho[l] += fi[i][l];
+                mx[l] += CXR[i] * fi[i][l];
+                my[l] += CYR[i] * fi[i][l];
+            }
+        }
+        let rho: Lane = std::array::from_fn(|l| 1.0 + drho[l]);
+        let inv: Lane = std::array::from_fn(|l| 1.0 / rho[l]);
+        let jx: Lane = std::array::from_fn(|l| mx[l] + 0.5 * fx[l]);
+        let jy: Lane = std::array::from_fn(|l| my[l] + 0.5 * fy[l]);
+        let ux: Lane = std::array::from_fn(|l| jx[l] * inv[l]);
+        let uy: Lane = std::array::from_fn(|l| jy[l] * inv[l]);
+        let usq: Lane = std::array::from_fn(|l| 1.5 * (jx[l] * ux[l] + jy[l] * uy[l]));
+        let mut fe = [[0.0 as Real; LANES]; Q];
+        for i in 0..Q {
+            for l in 0..LANES {
+                let cj = 3.0 * (CXR[i] * jx[l] + CYR[i] * jy[l]);
+                let cu = 3.0 * (CXR[i] * ux[l] + CYR[i] * uy[l]);
+                fe[i][l] = W[i] * (drho[l] + cj + 0.5 * cj * cu - usq[l]);
+            }
+        }
+        let (mut pxx, mut pyy, mut pxy) = ([0.0 as Real; LANES], [0.0 as Real; LANES], [0.0 as Real; LANES]);
+        if self.cs2 > 0.0 || self.reg {
+            for i in 0..Q {
+                for l in 0..LANES {
+                    let d = fi[i][l] - fe[i][l];
+                    pxx[l] += CXR[i] * CXR[i] * d;
+                    pyy[l] += CYR[i] * CYR[i] * d;
+                    pxy[l] += CXR[i] * CYR[i] * d;
+                }
+            }
+        }
+        let mut t = self.tau;
+        if self.cs2 > 0.0 {
+            let c = 18.0 * SQRT_2 * self.cs2;
+            for l in 0..LANES {
+                let sxx = pxx[l] + fx[l] * ux[l];
+                let syy = pyy[l] + fy[l] * uy[l];
+                let sxy = pxy[l] + 0.5 * (fx[l] * uy[l] + fy[l] * ux[l]);
+                let q = (sxx * sxx + syy * syy + 2.0 * sxy * sxy).sqrt();
+                let t0 = t[l];
+                t[l] = 0.5 * (t0 + (t0 * t0 + c * q * inv[l]).sqrt());
+            }
+        }
+        let omega: Lane = std::array::from_fn(|l| 1.0 / t[l]);
+        let pref: Lane = std::array::from_fn(|l| 1.0 - 0.5 * omega[l]);
+        let forced: [bool; LANES] = std::array::from_fn(|l| fx[l] != 0.0 || fy[l] != 0.0);
+        let any_forced = forced.iter().fold(false, |a, &b| a | b);
+        let mut v = [[0.0 as Real; LANES]; Q];
+        if let Some(lam) = self.magic {
+            let om: Lane = std::array::from_fn(|l| 1.0 / (0.5 + lam / (t[l] - 0.5)));
+            for i in 0..Q {
+                let o = OPP[i];
+                for l in 0..LANES {
+                    let (sp, sm) = (0.5 * (fi[i][l] + fi[o][l]), 0.5 * (fi[i][l] - fi[o][l]));
+                    let (ep, em) = (0.5 * (fe[i][l] + fe[o][l]), 0.5 * (fe[i][l] - fe[o][l]));
+                    v[i][l] = fi[i][l] - omega[l] * (sp - ep) - om[l] * (sm - em);
+                }
+                if any_forced {
+                    let (cx, cy) = (CXR[i], CYR[i]);
+                    for l in 0..LANES {
+                        let uf = ux[l] * fx[l] + uy[l] * fy[l];
+                        let pm = 1.0 - 0.5 * om[l];
+                        let cf = cx * fx[l] + cy * fy[l];
+                        let cu = cx * ux[l] + cy * uy[l];
+                        let w = v[i][l] + W[i] * (pref[l] * (9.0 * cu * cf - 3.0 * uf) + pm * 3.0 * cf);
+                        v[i][l] = if forced[l] { w } else { v[i][l] };
+                    }
+                }
+            }
+        } else {
+            let third = 1.0 / 3.0;
+            for i in 0..Q {
+                let (cx, cy) = (CXR[i], CYR[i]);
+                if self.reg {
+                    for l in 0..LANES {
+                        let keep = 1.0 - omega[l];
+                        v[i][l] = fe[i][l]
+                            + keep
+                                * W[i]
+                                * (4.5
+                                    * ((cx * cx - third) * pxx[l] + (cy * cy - third) * pyy[l] + 2.0 * cx * cy * pxy[l])
+                                    - 1.5 * (cx * fx[l] + cy * fy[l]));
+                    }
+                } else {
+                    for l in 0..LANES {
+                        v[i][l] = fi[i][l] - omega[l] * (fi[i][l] - fe[i][l]);
+                    }
+                }
+                if any_forced {
+                    for l in 0..LANES {
+                        let cu = cx * ux[l] + cy * uy[l];
+                        let w = v[i][l]
+                            + pref[l]
+                                * W[i]
+                                * (3.0 * ((cx - ux[l]) * fx[l] + (cy - uy[l]) * fy[l])
+                                    + 9.0 * cu * (cx * fx[l] + cy * fy[l]));
+                        v[i][l] = if forced[l] { w } else { v[i][l] };
+                    }
+                }
+            }
+        }
+        for l in 0..LANES {
+            for i in 0..Q {
+                out[l * Q + i] = v[i][l];
+            }
+        }
+        (rho, ux, uy)
+    }
+}
+
 impl Lbm {
     pub fn new(nx: usize, ny: usize, nu: Real, edges: Edges) -> Self {
         assert!(nx >= 3 && ny >= 3, "grid must be at least 3x3");
@@ -606,6 +762,7 @@ impl Lbm {
             sponge: None,
             force: [0.0; 2],
             force_field: None,
+            lanes: true,
             edges,
             obstacle_force: [0.0; 2],
             time: 0,
@@ -1144,6 +1301,7 @@ impl Lbm {
         let sponge = self.sponge.as_deref();
         let g = self.force;
         let ff = self.force_field.as_deref();
+        let lanes = self.lanes;
         // Pre-collision populations of the wall cells this step, for rules that read them next
         // step. Fetching is a pure function of the current state, so this pass gives exactly
         // the values the main loop computes.
@@ -1169,8 +1327,31 @@ impl Lbm {
             .map(|(y, (((fo, rr), uxr), uyr))| {
                 let mut acc = [0.0f64; 2];
                 let y_inner = y > 0 && y + 1 < ny;
+                let mut next = 0;
                 for x in 0..nx {
+                    if x < next {
+                        continue;
+                    }
                     let idx = y * nx + x;
+                    if lanes && y_inner && x > 0 && x + LANES < nx && open_block(solid, idx, nx) {
+                        // `Block::collide` repeats the arithmetic below: change them together.
+                        let cells = Block {
+                            f: &ctx.f[(idx - nx - 1) * Q..(idx + nx + LANES + 1) * Q],
+                            nx,
+                            tau: std::array::from_fn(|l| sponge.map_or(tau, |s| tau + s[idx + l])),
+                            fx: std::array::from_fn(|l| ff.map_or(g[0], |v| g[0] + v[idx + l][0])),
+                            fy: std::array::from_fn(|l| ff.map_or(g[1], |v| g[1] + v[idx + l][1])),
+                            cs2,
+                            reg,
+                            magic,
+                        };
+                        let (r, u, v) = cells.collide((&mut fo[x * Q..(x + LANES) * Q]).try_into().unwrap());
+                        rr[x..x + LANES].copy_from_slice(&r);
+                        uxr[x..x + LANES].copy_from_slice(&u);
+                        uyr[x..x + LANES].copy_from_slice(&v);
+                        next = x + LANES;
+                        continue;
+                    }
                     let out = &mut fo[x * Q..x * Q + Q];
                     if solid[idx] {
                         out.fill(0.0);

@@ -2,6 +2,14 @@
 
 All notable changes to this project. Versions follow [Semantic Versioning](https://semver.org).
 
+## Unreleased
+
+### Changed
+
+- The CPU solver works on eight cells at once where no wall or edge is near, so the compiler can use
+  vector instructions. Every population, density, velocity and force is bit-identical to the
+  cell-by-cell loop (`tests/lanes.rs`), which stays available through `Lbm::lanes = false`.
+
 ## 0.7.2 (2026-12-24)
 
 Paper and documentation only: no solver changes, and no measured numbers moved.
