@@ -172,6 +172,12 @@ pub fn write(dir: &Path, tg: &[TgPoint], cyl: &[Outcome]) -> std::io::Result<Str
     }
 
     if !cyl.is_empty() {
+        let mut models: Vec<Walls> = Vec::new();
+        for o in cyl {
+            if !models.contains(&o.case.walls) {
+                models.push(o.case.walls);
+            }
+        }
         let mut csv = String::from("walls,d,nx,ny,u_mean,tau,steps,cd,cl,dp,err_cd,err_cl,err_dp,residual,seconds,mlups\n");
         let _ = writeln!(md, "## Schäfer–Turek 2D-1 (Re = 20, steady)\n");
         let _ = writeln!(
@@ -191,11 +197,8 @@ pub fn write(dir: &Path, tg: &[TgPoint], cyl: &[Outcome]) -> std::io::Result<Str
             md,
             "| walls | D | grid | Ū | τ | C_d | err | order | C_l | err | Δp | err | order |\n| --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"
         );
-        for w in [Walls::Staircase, Walls::Bouzidi] {
+        for &w in &models {
             let rows: Vec<&Outcome> = cyl.iter().filter(|o| o.case.walls == w).collect();
-            if rows.is_empty() {
-                continue;
-            }
             let rel = |v: f64, r: f64| (v - r).abs() / r;
             let ecd: Vec<f64> = rows.iter().map(|o| rel(o.cd, REF_2D1_CD.target())).collect();
             let edp: Vec<f64> = rows.iter().map(|o| rel(o.dp, REF_2D1_DP.target())).collect();
@@ -246,7 +249,7 @@ pub fn write(dir: &Path, tg: &[TgPoint], cyl: &[Outcome]) -> std::io::Result<Str
 
         // Order, extrapolation and error bar from the grids alone, then compared with the reference.
         let mut rt = String::new();
-        for w in [Walls::Staircase, Walls::Bouzidi] {
+        for &w in &models {
             let rows: Vec<&Outcome> = cyl.iter().filter(|o| o.case.walls == w).collect();
             let doubling = rows.windows(2).all(|p| p[1].case.d == 2 * p[0].case.d);
             if rows.len() < 3 || !doubling {
@@ -305,6 +308,41 @@ mod tests {
         assert!((e.order - 2.0).abs() < 1e-12);
         assert!((e.estimate - 1.0).abs() < 1e-12);
         assert!((e.gci - 1.25 * 0.1875 / 1.1875).abs() < 1e-12);
+    }
+
+    #[test]
+    fn report_has_every_wall_model_that_ran() {
+        let walls = [Walls::Staircase, Walls::Cli, Walls::CliDamped, Walls::Mgli];
+        let cyl: Vec<Outcome> = walls
+            .map(|walls| Outcome {
+                case: Case { d: 10, re: 20.0, u_mean: 0.06, walls, collision: Collision::Regularized },
+                nx: 220,
+                ny: 41,
+                tau: 0.59,
+                steps: 1,
+                seconds: 1.0,
+                mlups: 1.0,
+                cd: 5.6,
+                cl: 0.01,
+                dp: 0.12,
+                cd_max: None,
+                cl_max: None,
+                cd_min: None,
+                cl_min: None,
+                cd_mean: None,
+                cl_mean: None,
+                st: None,
+                residual: None,
+            })
+            .into();
+        let dir = std::env::temp_dir().join(format!("nsim-study-{}", std::process::id()));
+        let md = write(&dir, &[], &cyl).unwrap();
+        let csv = std::fs::read_to_string(dir.join("cylinder_2d1.csv")).unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
+        for w in walls {
+            assert!(csv.contains(&format!("\n{},10,", w.name())), "{} missing from the CSV", w.name());
+            assert!(md.contains(&format!("\n| {} | 10 |", w.name())), "{} missing from the report", w.name());
+        }
     }
 
     #[test]
