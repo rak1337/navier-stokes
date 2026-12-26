@@ -286,7 +286,7 @@ fn numbers(ui: &mut egui::Ui, eqs: &mut Eqs, live: &Live, out: &mut Vec<Action>)
     p(ui, "Measure lengths in L (the body size), speeds in U (the free stream) and pressure in ρU². The equation keeps its form and one number is left over:");
     eqs.centred(ui, "nondim", || row(vec![d(u(), i("t")), op("+"), u(), op("·"), t("∇"), u(), op("="), t("−"), t("∇"), i("p"), op("+"), frac(t("1"), i("Re")), sup(t("∇"), t("2")), u()]), EQ, WHITE, "∂u/∂t + u·∇u = −∇p + (1/Re)∇²u");
     eqs.centred(ui, "re", || row(vec![i("Re"), op("="), frac(row(vec![i("U"), i("L")]), i("ν")), op("="), frac(t("inertia"), t("viscosity"))]), EQ, WHITE, "Re = UL/ν");
-    p(ui, &format!("This is the most important idea in fluid mechanics. Two flows with the same shape and the same Re are the same flow, at any size and in any fluid. A 1 cm wire in a 1.5 cm/s breeze, a 1 m pillar in a 1.5 mm/s current of air, and the {} here at Re {:.0}: identical patterns. That is why wind tunnels use scale models, and why the studio can work in lattice units.", live.scenario, live.re));
+    p(ui, &format!("This is the most important idea in fluid mechanics. Two flows with the same shape and the same Re are the same flow, at any size and in any fluid. A 1 cm wire in a 1.5 cm/s breeze and a 1 m pillar in a 0.15 mm/s current of air are both at Re 10: identical patterns. The {} here is at Re {:.0}. That is why wind tunnels use scale models, and why the studio can work in lattice units.", live.scenario, live.re));
     h(ui, "What Re does: the cylinder");
     let regimes = [
         ("< 5", "Creeping flow. Viscosity wins; the flow hugs the body front and back.", 3.0),
