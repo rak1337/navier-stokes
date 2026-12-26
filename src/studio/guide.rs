@@ -563,7 +563,7 @@ fn scenario(ui: &mut egui::Ui, live: &Live, out: &mut Vec<Action>) {
                 "Drag in the Forces plot; it scales with U² at fixed C_d.",
             ]);
             reference(ui, "Top-down 2D cuts show the wakes, not the downforce: that needs the side view and 3D.");
-            tries.push(("short car".into(), Try { knobs: vec![("size", 0.5)], ..tr("racecar") }));
+            tries.push(("narrow channel".into(), Try { knobs: vec![("size", 0.5)], ..tr("racecar") }));
         }
         "ground-effect" => {
             p(ui, "The same kind of car seen from the side, cut through a sidepod. The body is an upside-down wing, raked nose-down: air squeezed into the narrow gap at its lowest point speeds up and its pressure drops, then the rising underside behind it slows the air again, like a diffuser. The rear wing adds more. The wheels sit outboard of this cut, so they are drawn but the air passes under the body between them.");
