@@ -430,8 +430,8 @@ pub fn cavity(p: &Params) -> Sim {
 pub fn poiseuille(p: &Params) -> Sim {
     let ny = p.ny.unwrap_or(sz(p, 64));
     let nx = p.nx.unwrap_or(ny * 2);
-    let nu = 1.0 / 6.0;
     let umax = p.u.unwrap_or(0.05);
+    let nu = p.re.map_or(1.0 / 6.0, |re| umax * ny as f64 / re);
     let e = Edges {
         left: Boundary::Periodic,
         right: Boundary::Periodic,
@@ -439,10 +439,12 @@ pub fn poiseuille(p: &Params) -> Sim {
         bottom: Boundary::Wall,
     };
     let mut l = Lbm::new(nx, ny, r(nu), e);
+    l.smagorinsky = r(p.les.unwrap_or(0.0));
     l.force = [r(8.0 * nu * umax / (ny as f64).powi(2)), 0.0];
     let mut s = Sim::new("poiseuille", l, r(umax), ny as Real);
     s.default_mode = Mode::Speed;
-    s.default_steps = (ny * ny * 40) as u64;
+    // Viscosity has to carry the walls' drag across the channel: about 7 H²/ν steps.
+    s.default_steps = ((ny * ny) as f64 * 40.0 / (6.0 * nu)).round() as u64;
     s.default_every = s.default_steps / 200;
     s.report = Some(|s| vec![format!("validation rel. L2 error vs exact parabola = {:.2e}", validation::poiseuille_error(s))]);
     s
@@ -534,6 +536,9 @@ pub fn rayleigh_benard(p: &Params) -> Sim {
     s.default_steps = 160_000;
     s.default_every = 400;
     s.notes.push(format!("physics    Ra = {ra:.2e}, Pr = {pr}, kappa = {kappa:.5}"));
+    if p.re.is_some() {
+        s.notes.push("warning    --re is not used here: --ra and --pr set the flow".into());
+    }
     if kappa >= 0.25 {
         s.notes.push("warning    kappa >= 0.25: explicit heat diffusion is unstable; raise --ny or lower --u".into());
     }
