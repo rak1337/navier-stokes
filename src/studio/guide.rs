@@ -289,7 +289,7 @@ fn numbers(ui: &mut egui::Ui, eqs: &mut Eqs, live: &Live, out: &mut Vec<Action>)
     p(ui, &format!("This is the most important idea in fluid mechanics. Two flows with the same shape and the same Re are the same flow, at any size and in any fluid. A 1 cm wire in a 1.5 cm/s breeze and a 1 m pillar in a 0.15 mm/s current of air are both at Re 10: identical patterns. The {} here is at Re {:.0}. That is why wind tunnels use scale models, and why the studio can work in lattice units.", live.scenario, live.re));
     h(ui, "What Re does: the cylinder");
     let regimes = [
-        ("< 5", "Creeping flow. Viscosity wins; the flow hugs the body front and back.", 3.0),
+        ("< 5", "Creeping flow. Viscosity wins; the flow hugs the body front and back.", f64::NAN),
         ("5 – 47", "Two steady vortices sit behind the body; they grow with Re.", 30.0),
         ("47 – 190", "The pair goes unstable and sheds alternately: the von Kármán vortex street. St ≈ 0.12–0.2.", 150.0),
         ("190 – 3·10⁵", "In 3D the wake turns turbulent; the boundary layer still separates laminar. C_d ≈ 1–1.2, St ≈ 0.2.", 3000.0),
@@ -301,7 +301,6 @@ fn numbers(ui: &mut egui::Ui, eqs: &mut Eqs, live: &Live, out: &mut Vec<Action>)
             |ui| { ui.add(egui::Label::new(what).wrap()); },
             |ui| {
                 if re.is_finite() {
-                    let re = re.max(10.0);
                     if ui.small_button(format!("Re {re:.0}")).on_hover_text("Run the cylinder here").clicked() {
                         out.push(Action::Try(Try { scenario: "cylinder", re: Some(re), ..Default::default() }));
                     }
