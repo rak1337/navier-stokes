@@ -89,12 +89,12 @@ pub struct Richardson {
     pub gci: f64,
 }
 
-/// Richardson extrapolation of the last three values. None when the differences change sign
-/// (no asymptotic order can be read) or vanish.
+/// Richardson extrapolation of the last three values. None when the differences change sign,
+/// vanish or do not shrink: no asymptotic order can be read from any of these.
 pub fn richardson(v: &[f64]) -> Option<Richardson> {
     let [f1, f2, f3] = *v.get(v.len().checked_sub(3)?..)? else { return None };
     let (d12, d23) = (f1 - f2, f2 - f3);
-    if d23 == 0.0 || d12 / d23 <= 0.0 {
+    if d23 == 0.0 || !(d12 / d23 > 1.0) {
         return None;
     }
     let order = (d12 / d23).log2();
@@ -276,7 +276,7 @@ pub fn write(dir: &Path, tg: &[TgPoint], cyl: &[Outcome]) -> std::io::Result<Str
         if !rt.is_empty() {
             let _ = writeln!(
                 md,
-                "Richardson extrapolation from the three finest grids, without the reference: observed order p, grid-converged estimate, its deviation from the reference, and the grid convergence index (Roache 1994, safety factor 1.25) of the finest grid. A dash means the differences change sign.\n"
+                "Richardson extrapolation from the three finest grids, without the reference: observed order p, grid-converged estimate, its deviation from the reference, and the grid convergence index (Roache 1994, safety factor 1.25) of the finest grid. A dash means the differences change sign or do not shrink.\n"
             );
             let _ = writeln!(md, "| walls | quantity | p | estimate | vs reference | GCI |\n| --- | --- | ---: | ---: | ---: | ---: |");
             md.push_str(&rt);
@@ -311,5 +311,12 @@ mod tests {
     fn richardson_rejects_oscillating_values() {
         assert!(richardson(&[1.0, 2.0, 1.5]).is_none());
         assert!(richardson(&[1.0, 2.0]).is_none());
+    }
+
+    #[test]
+    fn richardson_rejects_differences_that_do_not_shrink() {
+        assert!(richardson(&[3.0, 2.0, 1.0]).is_none());
+        assert!(richardson(&[4.0, 3.0, 1.0]).is_none());
+        assert!(richardson(&[f64::NAN, 2.0, 1.0]).is_none());
     }
 }
