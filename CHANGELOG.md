@@ -9,6 +9,25 @@ All notable changes to this project. Versions follow [Semantic Versioning](https
 - The CPU solver works on eight cells at once where no wall or edge is near, so the compiler can use
   vector instructions. Every population, density, velocity and force is bit-identical to the
   cell-by-cell loop (`tests/lanes.rs`), which stays available through `Lbm::lanes = false`.
+- `nsim run poiseuille` takes `--re` and `--les`, which it used to ignore. The centre speed stays
+  the same and the force follows the viscosity. The default run gets longer as Re rises, because
+  the profile takes longer to develop. Without `--re` nothing changes.
+
+### Fixed
+
+- Studio: `nsim run --live` with `--shape`, `--naca`, `--road` or `--ride` showed the default in the
+  controls and went back to it on Reset.
+- Studio guide: the Rayleigh card shows the number instead of the word "live". The wire and the
+  pillar in the Reynolds-number example are now at the same Re. The creeping-flow row (Re < 5) no
+  longer has a button that runs Re 10. The racecar's "short car" button is called "narrow channel",
+  which is what it does.
+- `nsim study cylinder` left every wall model except staircase and Bouzidi out of its report and CSV.
+- `nsim study` gives no Richardson estimate when the differences between grids do not shrink. It
+  used to print an infinite or meaningless one.
+- `NSIM_MMS_COUETTE=1 nsim study mms` refuses staircase walls, which cannot rotate: the run had
+  nothing to drive it, and its error was 100%.
+- `nsim run rayleigh-benard` says that `--re` is not used. `--ra` and `--pr` set that flow.
+- `nsim run --fps 0` is refused. With `--audio` it used to panic.
 
 ## 0.7.2 (2026-12-24)
 
