@@ -190,7 +190,7 @@ struct RunArgs {
     #[arg(long)]
     live: bool,
     /// Frames per second for GIF/MP4/audio timing.
-    #[arg(long, default_value_t = 30)]
+    #[arg(long, default_value_t = 30, value_parser = clap::value_parser!(u32).range(1..))]
     fps: u32,
     /// Worker threads (default: all cores).
     #[arg(long)]
@@ -374,6 +374,9 @@ fn study(a: StudyArgs) -> Result<(), String> {
         "mms" => {
             let periodic = std::env::var_os("NSIM_MMS_PERIODIC").is_some();
             let couette = std::env::var_os("NSIM_MMS_COUETTE").is_some();
+            if couette && walls.contains(&Walls::Staircase) {
+                return Err("a staircase wall cannot rotate, so nothing would drive the Couette flow; name curved walls, e.g. --walls cli-damped".into());
+            }
             let max_steps: u64 = std::env::var("NSIM_MMS_MAX_STEPS").ok().and_then(|s| s.parse().ok()).unwrap_or(4_000_000);
             let tol = if std::mem::size_of::<navier_stokes::Real>() == 8 { if periodic { 1e-9 } else { 1e-11 } } else { 1e-6 };
             println!("walls,collision,n,tau,re,u_max,steps,l2,linf,rho_dev,residual,seconds");

@@ -331,6 +331,13 @@ impl Sim {
         Some(f * self.l_ref as f64 / self.u_ref as f64)
     }
 
+    /// Rayleigh number Ra = gβΔT·H³/(νκ) of thermal convection.
+    pub fn rayleigh(&self) -> Option<f64> {
+        let th = self.thermal.as_ref()?;
+        let kappa = th.field.diffusivity as f64;
+        Some(th.g_beta as f64 * th.delta_t as f64 * (th.height as f64).powi(3) / (self.lbm.viscosity() as f64 * kappa))
+    }
+
     /// Nusselt number Nu = 1 + ⟨u_up·T⟩·H/(κ·ΔT) for thermal convection.
     pub fn nusselt(&self) -> Option<f64> {
         let th = self.thermal.as_ref()?;

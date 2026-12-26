@@ -61,3 +61,45 @@ fn ground_effect_road_and_underbody_gap() {
     assert!((0..l.nx).any(|x| l.solid()[y * l.nx + x]), "the body does not come down to the ride height");
     assert!(rolling.parts.iter().any(|p| !p.solid && p.role == navier_stokes::geometry::Role::Tyre));
 }
+
+#[test]
+fn poiseuille_takes_re_and_les() {
+    let small = Params { ny: Some(32), ..Default::default() };
+    let a = scenarios::build("poiseuille", &small).unwrap();
+    assert_eq!(a.default_steps, 32 * 32 * 40);
+    let b = scenarios::build("poiseuille", &Params { re: Some(100.0), les: Some(0.1), ..small.clone() }).unwrap();
+    assert!((b.reynolds() - 100.0).abs() < 1e-3, "Re {}", b.reynolds());
+    assert_eq!(b.lbm.smagorinsky, 0.1);
+    // The same centre speed, from a force that follows the viscosity.
+    let peak = |s: &navier_stokes::sim::Sim| s.lbm.force[0] * (s.lbm.ny as navier_stokes::Real).powi(2) / (8.0 * s.lbm.viscosity());
+    assert!((peak(&a) - 0.05).abs() < 1e-5 && (peak(&b) - 0.05).abs() < 1e-5, "{} {}", peak(&a), peak(&b));
+}
+
+#[test]
+fn rayleigh_benard_says_that_re_is_not_used() {
+    let small = Params { ny: Some(32), ..Default::default() };
+    let warned = |p: &Params| scenarios::build("rayleigh-benard", p).unwrap().notes.iter().any(|n| n.contains("--re is not used"));
+    assert!(!warned(&small));
+    assert!(warned(&Params { re: Some(500.0), ..small.clone() }));
+}
+
+#[test]
+fn rayleigh_number_is_the_one_asked_for() {
+    let p = Params { ny: Some(32), ra: Some(3e4), pr: Some(2.0), ..Default::default() };
+    let ra = scenarios::build("rayleigh-benard", &p).unwrap().rayleigh().unwrap();
+    assert!((ra / 3e4 - 1.0).abs() < 1e-5, "Ra {ra}");
+    assert_eq!(scenarios::build("cylinder", &Params { detail: Some(0.4), ..Default::default() }).unwrap().rayleigh(), None);
+}
+
+/// The studio takes command-line settings into its sliders by reading each knob back.
+#[test]
+fn every_knob_reads_back() {
+    for info in scenarios::LIST {
+        for k in scenarios::knobs(info.name) {
+            let mut p = Params::default();
+            assert_eq!(p.knob(k.key), None, "{} {}", info.name, k.key);
+            p.set_knob(k.key, k.max);
+            assert_eq!(p.knob(k.key), Some(k.max), "{} {}", info.name, k.key);
+        }
+    }
+}

@@ -264,8 +264,8 @@ impl Studio {
             detail: base.detail.unwrap_or(1.0),
             built_detail: base.detail.unwrap_or(1.0),
             model: Vec::new(),
-            shape: base.shape.clone().unwrap_or_else(|| "circle".into()),
-            naca: base.naca.clone().unwrap_or_else(|| "2412".into()),
+            shape: String::new(),
+            naca: String::new(),
             applied: String::new(),
             base,
             eqs: Eqs::new(),
@@ -287,20 +287,15 @@ impl Studio {
         // Settings given on the command line.
         let b = s.base.clone();
         for (k, v) in s.model.iter_mut() {
-            let given = match *k {
-                "size" => b.size,
-                "aspect" => b.aspect,
-                "aoa" => b.aoa,
-                "density" => b.density,
-                "seed" => b.seed.map(|v| v as f64),
-                "amp" => b.amp,
-                "ra" => b.ra,
-                "pr" => b.pr,
-                _ => None,
-            };
-            if let Some(g) = given {
+            if let Some(g) = b.knob(k) {
                 *v = g;
             }
+        }
+        if let Some(shape) = b.shape {
+            s.shape = shape;
+        }
+        if let Some(naca) = b.naca {
+            s.naca = naca;
         }
         s.adopt();
         s
@@ -1291,6 +1286,7 @@ impl eframe::App for Studio {
                         probe: self.probe.as_ref(),
                         view: self.view,
                         thermal: self.engine.thermal,
+                        ra: self.engine.ra,
                     };
                     let chapter = self.guide.chapter;
                     let actions = egui::ScrollArea::vertical()
