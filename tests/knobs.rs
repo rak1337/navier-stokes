@@ -82,3 +82,16 @@ fn rayleigh_benard_says_that_re_is_not_used() {
     assert!(!warned(&small));
     assert!(warned(&Params { re: Some(500.0), ..small.clone() }));
 }
+
+/// The studio takes command-line settings into its sliders by reading each knob back.
+#[test]
+fn every_knob_reads_back() {
+    for info in scenarios::LIST {
+        for k in scenarios::knobs(info.name) {
+            let mut p = Params::default();
+            assert_eq!(p.knob(k.key), None, "{} {}", info.name, k.key);
+            p.set_knob(k.key, k.max);
+            assert_eq!(p.knob(k.key), Some(k.max), "{} {}", info.name, k.key);
+        }
+    }
+}

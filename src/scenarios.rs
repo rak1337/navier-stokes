@@ -132,6 +132,23 @@ impl Params {
             _ => {}
         }
     }
+
+    /// The field a [`Knob`] names, if it is set.
+    pub fn knob(&self, key: &str) -> Option<f64> {
+        match key {
+            "size" => self.size,
+            "aspect" => self.aspect,
+            "aoa" => self.aoa,
+            "density" => self.density,
+            "seed" => self.seed.map(|v| v as f64),
+            "amp" => self.amp,
+            "ra" => self.ra,
+            "pr" => self.pr,
+            "road" => self.road,
+            "ride" => self.ride,
+            _ => None,
+        }
+    }
 }
 
 pub struct Info {
