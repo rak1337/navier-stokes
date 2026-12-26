@@ -83,6 +83,14 @@ fn rayleigh_benard_says_that_re_is_not_used() {
     assert!(warned(&Params { re: Some(500.0), ..small.clone() }));
 }
 
+#[test]
+fn rayleigh_number_is_the_one_asked_for() {
+    let p = Params { ny: Some(32), ra: Some(3e4), pr: Some(2.0), ..Default::default() };
+    let ra = scenarios::build("rayleigh-benard", &p).unwrap().rayleigh().unwrap();
+    assert!((ra / 3e4 - 1.0).abs() < 1e-5, "Ra {ra}");
+    assert_eq!(scenarios::build("cylinder", &Params { detail: Some(0.4), ..Default::default() }).unwrap().rayleigh(), None);
+}
+
 /// The studio takes command-line settings into its sliders by reading each knob back.
 #[test]
 fn every_knob_reads_back() {

@@ -1286,6 +1286,7 @@ impl eframe::App for Studio {
                         probe: self.probe.as_ref(),
                         view: self.view,
                         thermal: self.engine.thermal,
+                        ra: self.engine.ra,
                     };
                     let chapter = self.guide.chapter;
                     let actions = egui::ScrollArea::vertical()

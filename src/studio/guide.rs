@@ -47,6 +47,7 @@ pub struct Live<'a> {
     pub probe: Option<&'a ProbeData>,
     pub view: View,
     pub thermal: bool,
+    pub ra: Option<f64>,
 }
 
 pub const CHAPTERS: [&str; 11] = [
@@ -314,7 +315,7 @@ fn numbers(ui: &mut egui::Ui, eqs: &mut Eqs, live: &Live, out: &mut Vec<Action>)
         ("Strouhal", || row(vec![i("St"), op("="), frac(row(vec![i("f"), i("L")]), i("U"))]), "St = fL/U", "Shedding frequency, made dimensionless. About 0.2 for almost any bluff body over a huge range of Re.", live.st.map_or("–".into(), |v| format!("{v:.3}"))),
         ("Drag", || row(vec![sub(i("C"), i("d")), op("="), frac(sub(i("F"), i("d")), row(vec![frac(t("1"), t("2")), i("ρ"), sup(i("U"), t("2")), i("L")]))]), "C_d = F_d / (½ρU²L)", "Force along the stream, divided by the dynamic pressure times the size.", if live.has_forces { format!("{:+.3}", live.cd) } else { "–".into() }),
         ("Lift", || row(vec![sub(i("C"), i("l")), op("="), frac(sub(i("F"), i("l")), row(vec![frac(t("1"), t("2")), i("ρ"), sup(i("U"), t("2")), i("L")]))]), "C_l = F_l / (½ρU²L)", "Force across the stream. Oscillates in a vortex street; steady and positive on a lifting wing.", if live.has_forces { format!("{:+.3}", live.cl) } else { "–".into() }),
-        ("Rayleigh", || row(vec![i("Ra"), op("="), frac(row(vec![i("g"), i("β"), t("Δ"), i("T"), sp(0.05), sup(i("H"), t("3"))]), row(vec![i("ν"), i("κ")]))]), "Ra = gβΔT·H³/(νκ)", "Buoyancy against diffusion of heat and momentum. Convection starts at Ra ≈ 1708.", if live.thermal { "live".into() } else { "–".into() }),
+        ("Rayleigh", || row(vec![i("Ra"), op("="), frac(row(vec![i("g"), i("β"), t("Δ"), i("T"), sp(0.05), sup(i("H"), t("3"))]), row(vec![i("ν"), i("κ")]))]), "Ra = gβΔT·H³/(νκ)", "Buoyancy against diffusion of heat and momentum. Convection starts at Ra ≈ 1708.", live.ra.map_or("–".into(), sci)),
         ("Prandtl", || row(vec![i("Pr"), op("="), frac(i("ν"), i("κ"))]), "Pr = ν/κ", "How fast momentum spreads compared with heat. Air 0.71, water 7, oils 100+.", "–".into()),
     ];
     for (name, node, fallback, what, val) in rows {
