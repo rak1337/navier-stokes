@@ -176,7 +176,7 @@ function gpuTunnel(root, opt) {
     gl.drawArrays(gl.TRIANGLES, 0, 3); [dA, dB] = [dB, dA];
   }
   let PAPER, INK, HOT;
-  const paint = () => { PAPER = rgb('--paper-rgb'); INK = rgb('--flow'); HOT = rgb('--hot'); drawLetters(); };
+  const paint = () => { PAPER = rgb('--paper-rgb'); INK = rgb('--flow'); HOT = rgb('--hot'); drawLetters(); if (held) show(); }; // a held tunnel has no next frame to pick the colours up
   addEventListener('themechange', paint);
   function show() {
     const pr = P.show; gl.useProgram(pr.p); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, cv.width, cv.height);
