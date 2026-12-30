@@ -1,0 +1,21 @@
+name: Validate on a Mac once
+on:
+  push:
+    branches: [fresh-validation-table]
+    paths: [.github/workflows/tmp-validate.yml]
+permissions:
+  contents: write
+jobs:
+  validate:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo build --release --no-default-features
+      - run: ./target/release/nsim validate --full | tee mac-validate.txt
+      - run: |
+          git config user.name Rakshak
+          git config user.email contact@rakshak.dev
+          git add mac-validate.txt
+          git commit -m "Mac validation output"
+          git push
