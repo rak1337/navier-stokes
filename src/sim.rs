@@ -192,12 +192,12 @@ impl Sim {
         self.inlets
     }
 
-    /// Inlet ramp factor applied before the step taken at `time` (smoothstep, held after the ramp).
+    /// Inlet ramp factor applied before the step taken at `time` (smoothstep, exactly 1 from the last step of the ramp).
     pub fn ramp_factor(ramp: u64, time: u64) -> Real {
         if ramp == 0 {
             return 1.0;
         }
-        let t = (time.min(ramp) + 1) as Real / ramp as Real;
+        let t = (time + 1).min(ramp) as Real / ramp as Real;
         t * t * (3.0 - 2.0 * t)
     }
 
@@ -225,8 +225,7 @@ impl Sim {
         if self.ramp == 0 || self.lbm.time > self.ramp {
             return;
         }
-        let t = (self.lbm.time + 1) as Real / self.ramp as Real;
-        let k = t * t * (3.0 - 2.0 * t);
+        let k = Self::ramp_factor(self.ramp, self.lbm.time);
         let scale = |b: Boundary| match b {
             Boundary::Inlet { ux, uy } => Boundary::Inlet { ux: ux * k, uy: uy * k },
             Boundary::MovingWall { ux, uy } => Boundary::MovingWall { ux: ux * k, uy: uy * k },
