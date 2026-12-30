@@ -85,9 +85,9 @@ class Domain:
     inside: point (tuple of floats, cell centres at integer + 0.5) -> True if solid
     """
 
-    def __init__(self, lat, cells, canon, inside, tau, magic=3 / 16, lag=no_lag, scheme="cli"):
+    def __init__(self, lat, cells, canon, inside, tau, magic=3 / 16, lag=no_lag):
         self.lat, self.cells, self.canon, self.inside = lat, cells, canon, inside
-        self.tau, self.magic, self.scheme = tau, magic, scheme
+        self.tau, self.magic = tau, magic
         self.index = {p: k for k, p in enumerate(cells)}
         self.n = len(cells)
         Q = lat.q
@@ -131,6 +131,30 @@ class Domain:
 
     # ------------------------------------------------------------ one step
 
+    def _incoming(self, state, k, out=None):
+        """The populations that stream into cell k. With `out`, records the wall links' history there."""
+        Q, opp = self.lat.q, self.lat.opp
+        base = Q * self.n
+        fin = [0.0] * Q
+        for i in range(Q):
+            s = self.src[k][i]
+            if s[0] == "s":
+                fin[i] = state[s[1] * Q + i] * s[2]
+            else:
+                li = s[1]
+                _, _, q, kap, beta, nb, nph = self.links[li]
+                own = state[k * Q + opp[i]]
+                if nb is None:
+                    v = own
+                else:
+                    v = own + kap * (state[nb * Q + opp[i]] * nph - state[k * Q + i])
+                    if beta:
+                        v += beta * (state[base + li] - own)
+                fin[i] = v
+                if out is not None:
+                    out[base + li] = own
+        return fin
+
     def step(self, state, force=None, linear=False):
         """One stream-and-collide step. `state` is a flat list: Q populations per cell, then one
         history value per wall link. With `linear`, the equilibrium is the rest-state
@@ -140,30 +164,13 @@ class Domain:
         Q, n, opp, cs = lat.q, self.n, lat.opp, lat.c
         w = lat.w
         dim = lat.dim
-        base = Q * n
         out = [0.0] * len(state)
         tau = self.tau
         om = 1.0 / tau
         omm = 1.0 / (0.5 + self.magic / (tau - 0.5))
         pp, pm = 1 - 0.5 * om, 1 - 0.5 * omm
         for k in range(n):
-            fin = [0.0] * Q
-            for i in range(Q):
-                s = self.src[k][i]
-                if s[0] == "s":
-                    fin[i] = state[s[1] * Q + i] * s[2]
-                else:
-                    li = s[1]
-                    _, _, q, kap, beta, nb, nph = self.links[li]
-                    own = state[k * Q + opp[i]]
-                    if nb is None or self.scheme == "bb":
-                        v = own
-                    else:
-                        v = own + kap * (state[nb * Q + opp[i]] * nph - state[k * Q + i])
-                        if beta:
-                            v += beta * (state[base + li] - own)
-                    fin[i] = v
-                    out[base + li] = own
+            fin = self._incoming(state, k, out)
             rho = sum(fin)
             j = [sum(cs[i][a] * fin[i] for i in range(Q)) for a in range(dim)]
             F = force[k] if force is not None else None
@@ -193,37 +200,14 @@ class Domain:
     def velocity(self, state, force=None):
         """Velocity (with the half-force shift) of the populations that a step would collide."""
         lat = self.lat
-        Q, dim, cs, opp = lat.q, lat.dim, lat.c, lat.opp
+        Q, dim, cs = lat.q, lat.dim, lat.c
         res = []
-        base = Q * self.n
         for k in range(self.n):
-            fin = []
-            for i in range(Q):
-                s = self.src[k][i]
-                if s[0] == "s":
-                    fin.append(state[s[1] * Q + i] * s[2])
-                else:
-                    li = s[1]
-                    _, _, q, kap, beta, nb, nph = self.links[li]
-                    own = state[k * Q + opp[i]]
-                    v = own
-                    if nb is not None and self.scheme != "bb":
-                        v = own + kap * (state[nb * Q + opp[i]] * nph - state[k * Q + i])
-                        if beta:
-                            v += beta * (state[base + li] - own)
-                    fin.append(v)
+            fin = self._incoming(state, k)
             rho = sum(fin)
             F = force[k] if force is not None else [0.0] * dim
             res.append([(sum(cs[i][a] * fin[i] for i in range(Q)) + 0.5 * F[a]) / rho for a in range(dim)])
         return res
-
-    def rest_state(self, rho=1.0):
-        Q = self.lat.q
-        s = []
-        for _ in range(self.n):
-            s.extend(self.lat.w[i] * rho for i in range(Q))
-        s.extend(self.lat.w[self.lat.opp[l[1]]] * rho for l in self.links)
-        return s
 
     def matrix(self):
         """The step at rest as a dense matrix (columns = images of unit vectors)."""
