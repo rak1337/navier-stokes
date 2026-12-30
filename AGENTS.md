@@ -22,20 +22,6 @@ show. CHANGELOG.md records each release.
 - Releases: bump `version` in `Cargo.toml`, `CITATION.cff` and the README citation, add a
   CHANGELOG.md entry, then tag `vX.Y.Z` on main.
 
-## Skills
-
-Selected with skill-hub from agent-skills on 2026-11-12. Re-run skill-hub when the work changes.
-
-| Skill | Why it is here |
-| --- | --- |
-| incremental-implementation | The solver grows one physical feature at a time (boundaries, LES, thermal), and each step is validated before the next. |
-| codebase-design | Keeps solver, scenarios, rendering and I/O separate as 3D and GPU backends arrive. |
-| performance-optimization | Throughput (MLUPS) is the main constraint; kernel changes need measurement, not guesses. |
-| docs-writer | The README carries the method, the lattice-unit guidance and the validation tables, which must stay true. |
-
-Plugins to install: none.
-Missing setup: none (ffmpeg is installed for MP4 output and muxed audio).
-
 ## Merging and CI
 
 - Merge only when every check on the pull request's latest commit has finished and passed. A check that is already red
