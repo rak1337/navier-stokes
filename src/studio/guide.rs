@@ -420,10 +420,10 @@ fn method(ui: &mut egui::Ui, eqs: &mut Eqs) {
     p(ui, "nsim validate compares the solver with exact solutions and published benchmarks:");
     egui::Grid::new("valid").num_columns(3).spacing([12.0, 4.0]).striped(true).show(ui, |ui| {
         for (case, what, err) in [
-            ("Poiseuille", "parabolic channel profile, exact", "2.9·10⁻⁴"),
+            ("Poiseuille", "parabolic channel profile, exact", "4.0·10⁻⁴"),
             ("Taylor–Green", "decaying vortex array, exact", "1.3·10⁻³"),
-            ("Cavity Re 100", "Ghia et al. 1982 centrelines", "5.9·10⁻³"),
-            ("Cavity Re 1000", "Ghia et al. 1982 centrelines", "9.6·10⁻³"),
+            ("Cavity Re 100", "Ghia et al. 1982 centrelines", "6.0·10⁻³"),
+            ("Cavity Re 1000", "Ghia et al. 1982 centrelines", "9.2·10⁻³"),
             ("Cylinder Re 100", "Strouhal 0.175 at this blockage", "St 0.177"),
         ] {
             ui.label(RichText::new(case).strong());
@@ -432,7 +432,7 @@ fn method(ui: &mut egui::Ui, eqs: &mut Eqs) {
             ui.end_row();
         }
     });
-    note(ui, "Errors are relative L2 norms. Halving the cell size cuts them about fourfold: the method is second-order accurate.");
+    note(ui, "The Poiseuille error is a relative L2 norm, Taylor–Green the relative error in energy, and the cavities the largest velocity difference. Halving the cell size cuts them about fourfold: the method is second-order accurate.");
 }
 
 fn one_step(ui: &mut egui::Ui, eqs: &mut Eqs, live: &Live, out: &mut Vec<Action>) {

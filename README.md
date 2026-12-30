@@ -325,11 +325,11 @@ Each run prints its Mach number and τ.
 
 | Case | Metric | Result | Limit |
 | --- | --- | --- | --- |
-| Poiseuille channel, 32 cells | relative L2 error | 2.9e-4 | 1e-2 |
-| Forced channel at τ = 0.55, 20 cells | relative L2 error | 3.6e-3 | 1e-2 |
+| Poiseuille channel, 32 cells | relative L2 error | 4.0e-4 | 1e-2 |
+| Forced channel at τ = 0.55, 20 cells | relative L2 error | 2.9e-3 | 1e-2 |
 | Taylor–Green vortex, 64² | \|E/E_exact − 1\| | 1.3e-3 | 1e-2 |
-| Lid-driven cavity Re 100, 64² | max \|u/U − Ghia\| | 5.9e-3 | 2e-2 |
-| Lid-driven cavity Re 1000, 160² | max \|u/U − Ghia\| | 9.6e-3 | 4e-2 |
+| Lid-driven cavity Re 100, 64² | max \|u/U − Ghia\| | 6.0e-3 | 2e-2 |
+| Lid-driven cavity Re 1000, 160² | max \|u/U − Ghia\| | 9.2e-3 | 4e-2 |
 | Cylinder wake Re 100, D = 20 | \|St − 0.175\| | 1.8e-3 (St 0.177) | 2e-2 |
 | Schäfer–Turek 2D-1 (Re 20), D = 20 | drag, pressure drop vs reference | 0.88%, 0.83% | 1.5% |
 | Schäfer–Turek 2D-2 (Re 100), D = 20 | peak drag, peak lift, Strouhal | 2.7%, 1.5%, 0.0006 | 4%, 3%, 0.005 |

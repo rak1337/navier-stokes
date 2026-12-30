@@ -22,11 +22,11 @@ at that resolution. When a check fails, the cause is found and fixed; the limit 
 
 | Case | Metric | Result | Limit |
 | --- | --- | --- | --- |
-| Poiseuille channel, 32 cells | relative L2 error | 2.9e-4 | 1e-2 |
-| Forced channel, τ = 0.55, 20 cells | relative L2 error | 3.6e-3 | 1e-2 |
+| Poiseuille channel, 32 cells | relative L2 error | 4.0e-4 | 1e-2 |
+| Forced channel, τ = 0.55, 20 cells | relative L2 error | 2.9e-3 | 1e-2 |
 | Taylor–Green vortex, 64² | \|E/E_exact − 1\| | 1.3e-3 | 1e-2 |
-| Lid-driven cavity Re 100, 64² | max \|u/U − Ghia\| | 5.9e-3 | 2e-2 |
-| Lid-driven cavity Re 1000, 160² (`--full`) | max \|u/U − Ghia\| | 9.6e-3 | 4e-2 |
+| Lid-driven cavity Re 100, 64² | max \|u/U − Ghia\| | 6.0e-3 | 2e-2 |
+| Lid-driven cavity Re 1000, 160² (`--full`) | max \|u/U − Ghia\| | 9.2e-3 | 4e-2 |
 | Cylinder wake Re 100, D = 20 (`--full`) | \|St − 0.175\| | 1.8e-3 | 2e-2 |
 | Schäfer–Turek 2D-1 drag, D = 20 (`--full`) | \|C_d/ref − 1\| | 8.8e-3 | 1.5e-2 |
 | Schäfer–Turek 2D-1 pressure drop, D = 20 (`--full`) | \|Δp/ref − 1\| | 8.3e-3 | 1.5e-2 |

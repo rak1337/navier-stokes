@@ -2,6 +2,15 @@
 
 All notable changes to this project. Versions follow [Semantic Versioning](https://semver.org).
 
+## Unreleased
+
+### Documentation
+
+- The validation table has the numbers of a fresh `nsim validate --full`, the same on a Mac and on Linux. Four dated from the
+  first version: Poiseuille 4.0e-4 (was 2.9e-4), forced channel 2.9e-3 (3.6e-3), and the cavities 6.0e-3 (5.9e-3) and
+  9.2e-3 (9.6e-3). All are far inside their limits.
+- Studio guide: the note under the validation table says which error each case uses.
+
 ## 0.8.1 (2026-12-30)
 
 ### Fixed
