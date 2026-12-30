@@ -2,7 +2,10 @@
 
 All notable changes to this project. Versions follow [Semantic Versioning](https://semver.org).
 
-## Unreleased
+## 0.8.0 (2026-12-30)
+
+The CPU solver uses vector instructions, and small faults in the studies, the command line and the studio are
+fixed. No published number moved.
 
 ### Changed
 
@@ -30,6 +33,10 @@ All notable changes to this project. Versions follow [Semantic Versioning](https
 - `examples/collision_stability.rs` checks the last step too. A run that blew up in its last 500 steps
   was reported as ok.
 - `nsim run --fps 0` is refused. With `--audio` it used to panic.
+
+### Removed
+
+- The `NSIM_STAB_DUMP` debug print in the box stability study.
 
 ## 0.7.2 (2026-12-24)
 
