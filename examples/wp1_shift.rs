@@ -88,13 +88,13 @@ fn main() {
         for x in 0..n {
             let r = ((x as f64 + 0.5 - c).powi(2) + (y as f64 + 0.5 - c).powi(2)).sqrt();
             if !(r < r1 || r > r2) {
-                cells.push(r);
+                cells.push((x, y, r));
             }
         }
     }
     let npop = 9 * cells.len();
     let region = |k: usize| -> usize {
-        let r = cells[k / 9];
+        let r = cells[k / 9].2;
         if r - r1 < 2.0 {
             0
         } else if r2 - r < 2.0 {
@@ -143,18 +143,9 @@ fn main() {
     // What the two rest modes are: per-cell moments of each right vector, times (−1)^(x+y).
     {
         use navier_stokes::lattice::{CX, CY};
-        let mut xy = Vec::new();
-        for y in 0..n {
-            for x in 0..n {
-                let r = ((x as f64 + 0.5 - c).powi(2) + (y as f64 + 0.5 - c).powi(2)).sqrt();
-                if !(r < r1 || r > r2) {
-                    xy.push((x, y));
-                }
-            }
-        }
         for (v, rv) in space.right.iter().enumerate() {
             let mut acc = [[0.0f64; 2]; 3];
-            for (k, &(x, y)) in xy.iter().enumerate() {
+            for (k, &(x, y, _)) in cells.iter().enumerate() {
                 let sg = if (x + y) % 2 == 0 { 1.0 } else { -1.0 };
                 let (sx, sy) = (if x % 2 == 0 { 1.0 } else { -1.0 }, if y % 2 == 0 { 1.0 } else { -1.0 });
                 let f = &rv[9 * k..9 * k + 9];
@@ -166,7 +157,7 @@ fn main() {
                     a[1] += m * m;
                 }
             }
-            let cnt = xy.len() as f64;
+            let cnt = cells.len() as f64;
             println!(
                 "  mode {v}: mean / rms of (-1)^(x+y) rho, (-1)^x jx, (-1)^y jy: {:+.3e}/{:.3e}, jx {:+.3e}/{:.3e}, jy {:+.3e}/{:.3e}",
                 acc[0][0] / cnt, (acc[0][1] / cnt).sqrt(), acc[1][0] / cnt, (acc[1][1] / cnt).sqrt(), acc[2][0] / cnt, (acc[2][1] / cnt).sqrt()
@@ -177,7 +168,7 @@ fn main() {
         let solid = bases[0].lbm.solid().to_vec();
         let is_solid = |x: i64, y: i64| solid[(y.rem_euclid(n as i64) as usize) * n + x.rem_euclid(n as i64) as usize];
         let mut kind = vec![2usize; npop];
-        for (k, &(x, y)) in xy.iter().enumerate() {
+        for (k, &(x, y, _)) in cells.iter().enumerate() {
             let wall_cell = (1..9).any(|i| is_solid(x as i64 - CX[i] as i64, y as i64 - CY[i] as i64));
             for i in 0..9 {
                 kind[9 * k + i] = if i > 0 && is_solid(x as i64 - CX[i] as i64, y as i64 - CY[i] as i64) {

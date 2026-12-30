@@ -231,7 +231,7 @@ impl State {
         let sim = self.sim.as_deref().unwrap();
         let l = &sim.lbm;
         let healthy = l.is_healthy();
-        let tm = terms::measure(l, &self.prev, sim.u_ref, sim.l_ref, None);
+        let tm = terms::measure(l, &self.prev, sim.u_ref, sim.l_ref);
         let (u, len) = (sim.u_ref as f64, sim.l_ref as f64);
         self.w = vorticity(l);
         let solid = l.solid();

@@ -57,7 +57,6 @@ pub fn box_lbm(l: usize, q: BoxWalls, walls: Walls, collision: Collision, tau: f
 
 /// Growth rate of the least-damped mode in a closed box of `l × l` fluid cells.
 pub fn box_growth(l: usize, q: BoxWalls, walls: Walls, collision: Collision, tau: f64, steps: u64) -> Growth {
-    let m = M;
     let mut lbm = box_lbm(l, q, walls, collision, tau);
     // Deterministic pseudo-random start.
     let mut seed = 0x2545F4914F6CDD1Du64;
@@ -93,23 +92,5 @@ pub fn box_growth(l: usize, q: BoxWalls, walls: Walls, collision: Collision, tau
         (logs.last().map_or(f64::NAN, |l| l / window as f64), f64::NAN)
     };
     let rate_late = if n >= 4 { mean(&logs[3 * n / 4..]) } else { rate };
-    if std::env::var_os("NSIM_STAB_DUMP").is_some() {
-        // Print δρ, jx, jy, and the populations' checkerboard parity per fluid row.
-        for what in 0..3 {
-            eprintln!("{}", ["drho (x1e9)", "jx (x1e9)", "jy (x1e9)"][what]);
-            for y in (m..m + l).rev() {
-                let mut row = String::new();
-                for x in m..m + l {
-                    let f = lbm.populations(x, y);
-                    let rho: f64 = f.iter().map(|&v| v as f64).sum();
-                    let jx: f64 = (0..9).map(|i| f[i] as f64 * crate::lattice::CX[i] as f64).sum();
-                    let jy: f64 = (0..9).map(|i| f[i] as f64 * crate::lattice::CY[i] as f64).sum();
-                    let v = [rho - 1.0, jx, jy][what];
-                    row += &format!("{:7.2}", v * 1e9);
-                }
-                eprintln!("{row}");
-            }
-        }
-    }
     Growth { rate, drift: rate_late - last }
 }

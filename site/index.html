@@ -320,7 +320,7 @@ cargo build --release
   // Hero flow (flow.js). Without WebGL2 float targets, show the nsim render instead.
   addEventListener('load', () => {
     const hero = document.getElementById('top');
-    let ok = false; try { ok = gpuTunnel(hero, { cylinder: true, re: 110, gap: 11 }); } catch (e) { console.warn(e); }
+    let ok = false; try { ok = gpuTunnel(hero, { re: 110, gap: 11 }); } catch (e) { console.warn(e); }
     if (!ok) hero.querySelector('.still').style.display = 'block';
   });
 </script>

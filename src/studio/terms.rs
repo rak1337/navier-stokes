@@ -24,33 +24,24 @@ pub const RESIDUAL: u8 = 0;
 pub const COUNT: usize = 7;
 
 pub struct Terms {
-    /// For the requested term T, the field u·T (power per unit mass): positive where the term
-    /// points along the flow. For the divergence, ∇·u itself. The studio paints terms on the
-    /// GPU (`fields.wgsl`); this is the CPU reference for that shader.
-    #[allow(dead_code)]
-    pub field: Option<Vec<Real>>,
     /// RMS magnitude of each term over the measured cells, in units of U²/L (U/L for ∇·u).
     pub rms: [f64; COUNT],
 }
 
 /// `prev` holds the velocity one step before `l`, for ∂u/∂t.
-pub fn measure(l: &Lbm, prev: &(Vec<Real>, Vec<Real>), u_ref: Real, l_ref: Real, want: Option<u8>) -> Terms {
+pub fn measure(l: &Lbm, prev: &(Vec<Real>, Vec<Real>), u_ref: Real, l_ref: Real) -> Terms {
     let (nx, ny) = (l.nx, l.ny);
     let nu = l.viscosity();
     let cs2 = l.smagorinsky * l.smagorinsky;
     let solid = l.solid();
     let n = nx * ny;
-    let mut cells = vec![0.0 as Real; n];
-    let w = want.map_or(usize::MAX, |w| w as usize);
     let mut mags = vec![[0.0 as Real; COUNT]; n];
     let mut used = vec![false; n];
     let g = l.force;
-    cells
-        .par_chunks_mut(nx)
-        .zip(mags.par_chunks_mut(nx))
+    mags.par_chunks_mut(nx)
         .zip(used.par_chunks_mut(nx))
         .enumerate()
-        .for_each(|(y, ((row, mrow), urow))| {
+        .for_each(|(y, (mrow, urow))| {
             if y == 0 || y + 1 >= ny {
                 return;
             }
@@ -91,15 +82,9 @@ pub fn measure(l: &Lbm, prev: &(Vec<Real>, Vec<Real>), u_ref: Real, l_ref: Real,
                     (term::VISCOUS as usize, visc),
                 ];
                 for (i, v) in vecs {
-                    if i == w {
-                        row[x] = ux * v[0] + uy * v[1];
-                    }
                     mrow[x][i] = v[0] * v[0] + v[1] * v[1];
                 }
                 let div = dux_dx + duy_dy;
-                if w == term::DIVERGENCE as usize {
-                    row[x] = div;
-                }
                 mrow[x][term::DIVERGENCE as usize] = div * div;
                 urow[x] = true;
             }
@@ -132,7 +117,7 @@ pub fn measure(l: &Lbm, prev: &(Vec<Real>, Vec<Real>), u_ref: Real, l_ref: Real,
         let unit = if i == term::DIVERGENCE as usize { (u_ref / l_ref) as f64 } else { acc };
         rms[i] = (sum[i] / count.max(1) as f64).sqrt() / unit;
     }
-    Terms { field: want.map(|_| cells), rms }
+    Terms { rms }
 }
 
 /// What each term means, for the math panel: (id, symbol, name, explanation).
