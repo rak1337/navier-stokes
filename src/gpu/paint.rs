@@ -108,7 +108,7 @@ struct PostU {
     strength: f32,
     exposure: f32,
     time: f32,
-    encode: f32,
+    _pad: f32,
 }
 
 /// Size-dependent render targets and the bind groups that read them.
@@ -553,7 +553,7 @@ impl Painter {
         let knee = 0.5 * look.threshold.max(0.05);
         let post = |enc: &mut wgpu::CommandEncoder, i: usize, pl: &wgpu::RenderPipeline, dst: &wgpu::TextureView, clear: bool, texel: [f32; 2], strength: f32| {
             let (g, u) = &self.t.post[i];
-            let pu = PostU { texel, threshold: look.threshold, knee, strength, exposure: look.exposure, time, encode: 0.0 };
+            let pu = PostU { texel, threshold: look.threshold, knee, strength, exposure: look.exposure, time, _pad: 0.0 };
             queue.write_buffer(u, 0, bytemuck::bytes_of(&pu));
             let mut rp = pass(enc, dst, clear);
             rp.set_pipeline(pl);

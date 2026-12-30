@@ -9,8 +9,7 @@ struct PostP {
     strength: f32,
     exposure: f32,
     time: f32,
-    // 1: the target is not sRGB, so encode here.
-    encode: f32,
+    pad: f32,
 };
 
 @group(0) @binding(0) var<uniform> pp: PostP;
@@ -98,12 +97,6 @@ fn aces(x: vec3<f32>) -> vec3<f32> {
     return clamp((x * (a * x + b)) / (x * (c * x + d) + e), vec3<f32>(0.0), vec3<f32>(1.0));
 }
 
-fn to_srgb(c: vec3<f32>) -> vec3<f32> {
-    let lo = c * 12.92;
-    let hi = 1.055 * pow(c, vec3<f32>(1.0 / 2.4)) - 0.055;
-    return select(hi, lo, c <= vec3<f32>(0.0031308));
-}
-
 fn hash(p: vec2<f32>) -> f32 {
     let q = fract(p * vec2<f32>(0.1031, 0.1030));
     let r = q + dot(q, q.yx + 33.33);
@@ -121,10 +114,8 @@ fn fs_final(i: VOut) -> @location(0) vec4<f32> {
     let d = length((i.uv - 0.5) * vec2<f32>(1.0, 0.9));
     c *= 1.0 - 0.28 * smoothstep(0.35, 0.85, d);
     var out = c;
-    if (pp.encode > 0.5) { out = to_srgb(c); }
     // Grain doubles as dither: no banding in the dark gradients.
     let n = hash(i.pos.xy + vec2<f32>(fract(pp.time * 13.7) * 517.0, fract(pp.time * 7.3) * 211.0)) - 0.5;
     out += vec3<f32>(n * (1.5 / 255.0));
-    if (pp.encode <= 0.5) { out = max(out, vec3<f32>(0.0)); }
-    return vec4<f32>(out, 1.0);
+    return vec4<f32>(max(out, vec3<f32>(0.0)), 1.0);
 }

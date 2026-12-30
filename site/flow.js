@@ -3,14 +3,14 @@
 const Q = (() => {
   const low = (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 4;
   const coarse = matchMedia('(pointer: coarse)').matches;
-  return { tier: low ? 2 : coarse ? 1 : 0, gpu: [{ cells: 230000, dpr: 1.5 }, { cells: 110000, dpr: 1.25 }, { cells: 55000, dpr: 1 }], cpu: [80000, 45000, 26000] };
+  return { tier: low ? 2 : coarse ? 1 : 0, gpu: [{ cells: 230000, dpr: 1.5 }, { cells: 110000, dpr: 1.25 }, { cells: 55000, dpr: 1 }] };
 })();
 const fitLattice = (W, H, nx0, cells) => { let nx = nx0, ny = Math.round(nx * H / W); if (nx * ny > cells) { const k = Math.sqrt(cells / (nx * ny)); nx = Math.round(nx * k); ny = Math.round(ny * k); } return [Math.max(64, nx), Math.max(24, ny)]; };
 
 // A wind tunnel on the GPU: D2Q9 lattice Boltzmann in WebGL2, shown as ink carried by the flow.
-// Walls come from a mask (text) and/or a cylinder that follows the cursor. Returns false if the GPU can't do it.
+// The one wall is a cylinder that follows the cursor. Returns false if the GPU can't do it.
 function gpuTunnel(root, opt) {
-  const cv = root.querySelector('canvas.flow'), lc = root.querySelector('canvas.letters');
+  const cv = root.querySelector('canvas.flow');
   const gl = cv.getContext('webgl2', { antialias: false, alpha: false, premultipliedAlpha: false, preserveDrawingBuffer: false });
   if (!gl || !gl.getExtension('EXT_color_buffer_float')) return false;
   const css = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
@@ -100,68 +100,47 @@ function gpuTunnel(root, opt) {
   const fbo = (ts) => { const f = gl.createFramebuffer(); owned.push(f); gl.bindFramebuffer(gl.FRAMEBUFFER, f); ts.forEach((t, i) => gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, gl.TEXTURE_2D, t, 0)); gl.drawBuffers(ts.map((_, i) => gl.COLOR_ATTACHMENT0 + i)); return f; };
 
   const U = .1, RE = opt.re || 150, sm = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-  let W, H, NX, NY, DX, DY, sc, sc0, D, OM, A, B, dA, dB, mask, cyl = null, tgt = null, home = null, visible = true, wob = 0, shape = null, warm = 0, held = false, owned = [];
+  let W, H, NX, NY, sc, sc0, D, OM, A, B, dA, dB, mask, cyl, tgt, home, visible = true, wob = 0, warm = 0, held = false, owned = [];
 
   function setup() {
     const T = Q.gpu[Q.tier], dpr = Math.min(devicePixelRatio || 1, T.dpr);
     owned.forEach((o) => (o instanceof WebGLTexture ? gl.deleteTexture(o) : gl.deleteFramebuffer(o))); owned = [];
     W = cv.clientWidth; H = cv.clientHeight; cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
-    if (lc) { lc.width = Math.round(W * Math.min(devicePixelRatio || 1, 2)); lc.height = Math.round(H * Math.min(devicePixelRatio || 1, 2)); }
     const nx0 = Math.round(Math.max(260, Math.min(640, W / 2.4))); sc0 = W / nx0;
     [NX, NY] = fitLattice(W, H, nx0, T.cells); sc = W / NX;
-    DX = NX; DY = NY;
     const narrow = W < 860;
-    // Walls from text, if any (drawn y-down, uploaded y-up).
+    // The shader samples a wall mask; it is empty because the cylinder is computed.
     const m = new Uint8Array(NX * NY);
-    if (opt.make) {
-      shape = opt.make(NX, NY, narrow);
-      const c = document.createElement('canvas'); c.width = NX; c.height = NY; const x = c.getContext('2d'); x.fillStyle = '#fff'; shape(x);
-      const a = x.getImageData(0, 0, NX, NY).data, s = new Uint8Array(NX * NY);
-      for (let i = 0; i < NX * NY; i++) s[i] = a[4 * i + 3] > 120 ? 1 : 0;
-      const seen = new Uint8Array(NX * NY), st = [];
-      for (let y = 0; y < NY; y++) if (!s[y * NX]) { seen[y * NX] = 1; st.push(y * NX); }
-      while (st.length) { const i = st.pop(), xx = i % NX, yy = (i / NX) | 0; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const X = xx + dx, Y = (yy + dy + NY) % NY; if (X < 0 || X >= NX) continue; const j = Y * NX + X; if (!seen[j] && !s[j]) { seen[j] = 1; st.push(j); } } }
-      for (let y = 0; y < NY; y++) for (let xx = 0; xx < NX; xx++) { const i = y * NX + xx; m[(NY - 1 - y) * NX + xx] = (s[i] || !seen[i]) ? 255 : 0; }
-    }
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
     mask = tex(NX, NY, gl.R8, gl.RED, gl.UNSIGNED_BYTE, m, gl.NEAREST);
     // Cylinder that follows the cursor.
-    if (opt.cylinder) {
-      const r = NY * (narrow ? .05 : .065);
-      home = { x: NX * (narrow ? .28 : .2), y: NY * (narrow ? .26 : .3) };
-      cyl = { x: home.x, y: home.y, r }; tgt = { ...home };
-      D = 2 * r;
-    } else D = opt.len * NX;
+    const r = NY * (narrow ? .05 : .065);
+    home = { x: NX * (narrow ? .28 : .2), y: NY * (narrow ? .26 : .3) };
+    cyl = { x: home.x, y: home.y, r }; tgt = { ...home };
+    D = 2 * r;
     OM = 1 / (3 * U * D / RE + .5);
     // Lattice state: start everywhere at the inlet speed.
     const init = (k0) => { const a = new Float32Array(NX * NY * 4); const w = [4/9, 1/9, 1/9, 1/9, 1/9, 1/36, 1/36, 1/36, 1/36], ex = [0, 1, 0, -1, 0, 1, -1, -1, 1];
       for (let i = 0; i < NX * NY; i++) for (let c = 0; c < 4; c++) { const k = k0 + c; if (k > 8) { a[4 * i + c] = c === 1 ? 1 : c === 2 ? U : 0; continue; } const eu = ex[k] * U; a[4 * i + c] = w[k] * (1 + 3 * eu + 4.5 * eu * eu - 1.5 * U * U); } return a; };
     const mk = () => { const t = [init(0), init(4), init(8)].map((d) => tex(NX, NY, gl.RGBA32F, gl.RGBA, gl.FLOAT, d, gl.NEAREST)); return { t, f: fbo(t) }; };
     A = mk(); B = mk();
-    const ent = new Float32Array(DX * DY * 4);
-    for (let y = 0; y < DY; y++) { const t = 2 * Math.PI * (y + .5) / DY; for (let x = 0; x < DX; x++) { ent[4 * (y * DX + x)] = Math.cos(t); ent[4 * (y * DX + x) + 1] = Math.sin(t); } }
-    const mkd = () => { const t = tex(DX, DY, gl.RGBA16F, gl.RGBA, gl.FLOAT, ent, gl.LINEAR); return { t, f: fbo([t]) }; };
+    const ent = new Float32Array(NX * NY * 4);
+    for (let y = 0; y < NY; y++) { const t = 2 * Math.PI * (y + .5) / NY; for (let x = 0; x < NX; x++) { ent[4 * (y * NX + x)] = Math.cos(t); ent[4 * (y * NX + x) + 1] = Math.sin(t); } }
+    const mkd = () => { const t = tex(NX, NY, gl.RGBA16F, gl.RGBA, gl.FLOAT, ent, gl.LINEAR); return { t, f: fbo([t]) }; };
     dA = mkd(); dB = mkd();
     const re = root.querySelector('[data-re]'); if (re) re.textContent = RE;
-    drawLetters();
     // Spin-up happens a slice per frame in the loop (it used to be ~900 passes in one go, which froze weak GPUs).
     warm = Math.round(600 * NX / 640) + 300; held = false; if (!cv.style.opacity) cv.style.opacity = 0;
   }
 
-  function drawLetters() {
-    if (!lc || !shape) return; const x = lc.getContext('2d'), k = lc.width / NX;
-    x.setTransform(k, 0, 0, k, 0, 0); x.clearRect(0, 0, NX, NY); x.fillStyle = css('--ink'); shape(x);
-  }
-
   const bindF = (pr, S) => { S.t.forEach((t, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t); }); gl.uniform1i(pr.u('F0'), 0); gl.uniform1i(pr.u('F1'), 1); gl.uniform1i(pr.u('F2'), 2); gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, mask); gl.uniform1i(pr.u('M'), 3); };
-  const cylU = (pr) => gl.uniform4f(pr.u('C'), cyl ? cyl.x : 0, cyl ? NY - cyl.y : 0, cyl ? cyl.r : 0, cyl ? 1 : 0);
+  const cylU = (pr) => gl.uniform4f(pr.u('C'), cyl.x, NY - cyl.y, cyl.r, 1);
 
   function step() {
     let cvx = 0, cvy = 0;
-    if (cyl) { // move toward the cursor, no faster than the wall rule stays accurate
-      const dx = tgt.x - cyl.x, dy = tgt.y - cyl.y, d = Math.hypot(dx, dy), v = Math.min(d * .012, .05);
-      if (d > 1e-3) { cvx = dx / d * v; cvy = dy / d * v; cyl.x += cvx; cyl.y += cvy; }
-    }
+    // Move toward the cursor, no faster than the wall rule stays accurate.
+    const dx = tgt.x - cyl.x, dy = tgt.y - cyl.y, d = Math.hypot(dx, dy), v = Math.min(d * .012, .05);
+    if (d > 1e-3) { cvx = dx / d * v; cvy = dy / d * v; cyl.x += cvx; cyl.y += cvy; }
     wob += .011;
     const pr = P.lbm; gl.useProgram(pr.p); gl.bindFramebuffer(gl.FRAMEBUFFER, B.f); gl.viewport(0, 0, NX, NY);
     bindF(pr, A); gl.uniform2i(pr.u('N'), NX, NY); cylU(pr); gl.uniform2f(pr.u('CV'), cvx, -cvy);
@@ -169,14 +148,14 @@ function gpuTunnel(root, opt) {
     gl.drawArrays(gl.TRIANGLES, 0, 3); [A, B] = [B, A];
   }
   function advect(dt) {
-    const pr = P.dye; gl.useProgram(pr.p); gl.bindFramebuffer(gl.FRAMEBUFFER, dB.f); gl.viewport(0, 0, DX, DY);
+    const pr = P.dye; gl.useProgram(pr.p); gl.bindFramebuffer(gl.FRAMEBUFFER, dB.f); gl.viewport(0, 0, NX, NY);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, dA.t); gl.uniform1i(pr.u('D'), 0);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, A.t[2]); gl.uniform1i(pr.u('F2'), 1);
     gl.uniform2i(pr.u('N'), NX, NY); gl.uniform1f(pr.u('DT'), dt);
     gl.drawArrays(gl.TRIANGLES, 0, 3); [dA, dB] = [dB, dA];
   }
   let PAPER, INK, HOT;
-  const paint = () => { PAPER = rgb('--paper-rgb'); INK = rgb('--flow'); HOT = rgb('--hot'); drawLetters(); if (held) show(); }; // a held tunnel has no next frame to pick the colours up
+  const paint = () => { PAPER = rgb('--paper-rgb'); INK = rgb('--flow'); HOT = rgb('--hot'); if (held) show(); }; // a held tunnel has no next frame to pick the colours up
   addEventListener('themechange', paint);
   function show() {
     const pr = P.show; gl.useProgram(pr.p); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, cv.width, cv.height);
@@ -188,15 +167,13 @@ function gpuTunnel(root, opt) {
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
-  if (opt.cylinder) {
-    const aim = (e) => { const b = cv.getBoundingClientRect(); tgt.x = Math.max(cyl.r * 3, Math.min(NX * .8, (e.clientX - b.left) / sc)); tgt.y = Math.max(cyl.r * 1.5, Math.min(NY - cyl.r * 1.5, (e.clientY - b.top) / sc)); };
-    root.addEventListener('pointermove', aim); root.addEventListener('pointerdown', aim);
-    root.addEventListener('pointerleave', () => Object.assign(tgt, home));
-  }
+  const aim = (e) => { const b = cv.getBoundingClientRect(); tgt.x = Math.max(cyl.r * 3, Math.min(NX * .8, (e.clientX - b.left) / sc)); tgt.y = Math.max(cyl.r * 1.5, Math.min(NY - cyl.r * 1.5, (e.clientY - b.top) / sc)); };
+  root.addEventListener('pointermove', aim); root.addEventListener('pointerdown', aim);
+  root.addEventListener('pointerleave', () => Object.assign(tgt, home));
   new IntersectionObserver((es) => { visible = es[0].isIntersecting; }).observe(root);
   paint(); setup();
   let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if (Math.abs(cv.clientWidth - W) > 40 || Math.abs(cv.clientHeight - H) > 120) setup(); }, 250); });
-  const fpsEl = root.querySelector('[data-fps]'); let fr = 0, ft = performance.now(), last = 0, due = 0, slow = 0, seen = 0;
+  let last = 0, due = 0, slow = 0, seen = 0;
   const loop = (now) => {
     requestAnimationFrame(loop);
     if (!visible || document.hidden || held) { last = 0; return; }
@@ -212,7 +189,6 @@ function gpuTunnel(root, opt) {
     // Can't keep up? Step down a tier (coarser lattice, fewer pixels); at the last tier, hold the current frame.
     seen++; if (dt > 26) slow++;
     if (seen >= 45) { if (slow > 30) { if (Q.tier < 2) { Q.tier++; setup(); } else held = true; } seen = slow = 0; }
-    fr++; if (now - ft > 1000) { if (fpsEl) fpsEl.textContent = Math.round(fr * 1000 / (now - ft)); fr = 0; ft = now; }
   };
   requestAnimationFrame(loop);
   return true;
