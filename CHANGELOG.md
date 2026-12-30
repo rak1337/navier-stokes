@@ -2,6 +2,16 @@
 
 All notable changes to this project. Versions follow [Semantic Versioning](https://semver.org).
 
+## 0.8.1 (2026-12-30)
+
+### Fixed
+
+- The inlet ramp ends at exactly the speed that was asked for, on the CPU and the GPU. It used to stop
+  short by a factor of 1 - 3/ramp², which is 3 parts in a million for a ramp of 1000 steps.
+  `nsim validate --full` gives the same results to the digits published. In Schäfer–Turek 2D-1 the
+  pressure-drop error goes from 8.23e-3 to 8.25e-3, and the run settles after 109 388 steps instead
+  of the 102 051 quoted in `docs/verification.md`.
+
 ## 0.8.0 (2026-12-30)
 
 The CPU solver uses vector instructions, and small faults in the studies, the command line and the studio are

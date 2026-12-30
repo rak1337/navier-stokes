@@ -103,3 +103,19 @@ fn every_knob_reads_back() {
         }
     }
 }
+
+/// The inlet must end its ramp at exactly the speed that was asked for.
+#[test]
+fn inlet_reaches_full_speed() {
+    use navier_stokes::sim::Sim;
+    for ramp in [1u64, 7, 1000, 9221] {
+        assert_eq!(Sim::ramp_factor(ramp, ramp - 1), 1.0, "ramp {ramp}: last step");
+        assert_eq!(Sim::ramp_factor(ramp, ramp + 5), 1.0, "ramp {ramp}: after it");
+    }
+    let mut s = scenarios::build("cylinder", &Params { detail: Some(0.4), ..Default::default() }).expect("build");
+    s.ramp = 20;
+    for _ in 0..25 {
+        s.step();
+    }
+    assert_eq!(format!("{:?}", s.lbm.edges.left), format!("{:?}", s.inlets().left));
+}
