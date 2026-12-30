@@ -89,12 +89,12 @@ pub struct Richardson {
     pub gci: f64,
 }
 
-/// Richardson extrapolation of the last three values. None when the differences change sign
-/// (no asymptotic order can be read) or vanish.
+/// Richardson extrapolation of the last three values. None when the differences change sign,
+/// vanish or do not shrink: no asymptotic order can be read from any of these.
 pub fn richardson(v: &[f64]) -> Option<Richardson> {
     let [f1, f2, f3] = *v.get(v.len().checked_sub(3)?..)? else { return None };
     let (d12, d23) = (f1 - f2, f2 - f3);
-    if d23 == 0.0 || d12 / d23 <= 0.0 {
+    if d23 == 0.0 || !(d12 / d23 > 1.0) {
         return None;
     }
     let order = (d12 / d23).log2();
@@ -172,6 +172,12 @@ pub fn write(dir: &Path, tg: &[TgPoint], cyl: &[Outcome]) -> std::io::Result<Str
     }
 
     if !cyl.is_empty() {
+        let mut models: Vec<Walls> = Vec::new();
+        for o in cyl {
+            if !models.contains(&o.case.walls) {
+                models.push(o.case.walls);
+            }
+        }
         let mut csv = String::from("walls,d,nx,ny,u_mean,tau,steps,cd,cl,dp,err_cd,err_cl,err_dp,residual,seconds,mlups\n");
         let _ = writeln!(md, "## Schäfer–Turek 2D-1 (Re = 20, steady)\n");
         let _ = writeln!(
@@ -191,11 +197,8 @@ pub fn write(dir: &Path, tg: &[TgPoint], cyl: &[Outcome]) -> std::io::Result<Str
             md,
             "| walls | D | grid | Ū | τ | C_d | err | order | C_l | err | Δp | err | order |\n| --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"
         );
-        for w in [Walls::Staircase, Walls::Bouzidi] {
+        for &w in &models {
             let rows: Vec<&Outcome> = cyl.iter().filter(|o| o.case.walls == w).collect();
-            if rows.is_empty() {
-                continue;
-            }
             let rel = |v: f64, r: f64| (v - r).abs() / r;
             let ecd: Vec<f64> = rows.iter().map(|o| rel(o.cd, REF_2D1_CD.target())).collect();
             let edp: Vec<f64> = rows.iter().map(|o| rel(o.dp, REF_2D1_DP.target())).collect();
@@ -246,7 +249,7 @@ pub fn write(dir: &Path, tg: &[TgPoint], cyl: &[Outcome]) -> std::io::Result<Str
 
         // Order, extrapolation and error bar from the grids alone, then compared with the reference.
         let mut rt = String::new();
-        for w in [Walls::Staircase, Walls::Bouzidi] {
+        for &w in &models {
             let rows: Vec<&Outcome> = cyl.iter().filter(|o| o.case.walls == w).collect();
             let doubling = rows.windows(2).all(|p| p[1].case.d == 2 * p[0].case.d);
             if rows.len() < 3 || !doubling {
@@ -276,7 +279,7 @@ pub fn write(dir: &Path, tg: &[TgPoint], cyl: &[Outcome]) -> std::io::Result<Str
         if !rt.is_empty() {
             let _ = writeln!(
                 md,
-                "Richardson extrapolation from the three finest grids, without the reference: observed order p, grid-converged estimate, its deviation from the reference, and the grid convergence index (Roache 1994, safety factor 1.25) of the finest grid. A dash means the differences change sign.\n"
+                "Richardson extrapolation from the three finest grids, without the reference: observed order p, grid-converged estimate, its deviation from the reference, and the grid convergence index (Roache 1994, safety factor 1.25) of the finest grid. A dash means the differences change sign or do not shrink.\n"
             );
             let _ = writeln!(md, "| walls | quantity | p | estimate | vs reference | GCI |\n| --- | --- | ---: | ---: | ---: | ---: |");
             md.push_str(&rt);
@@ -308,8 +311,50 @@ mod tests {
     }
 
     #[test]
+    fn report_has_every_wall_model_that_ran() {
+        let walls = [Walls::Staircase, Walls::Cli, Walls::CliDamped, Walls::Mgli];
+        let cyl: Vec<Outcome> = walls
+            .map(|walls| Outcome {
+                case: Case { d: 10, re: 20.0, u_mean: 0.06, walls, collision: Collision::Regularized },
+                nx: 220,
+                ny: 41,
+                tau: 0.59,
+                steps: 1,
+                seconds: 1.0,
+                mlups: 1.0,
+                cd: 5.6,
+                cl: 0.01,
+                dp: 0.12,
+                cd_max: None,
+                cl_max: None,
+                cd_min: None,
+                cl_min: None,
+                cd_mean: None,
+                cl_mean: None,
+                st: None,
+                residual: None,
+            })
+            .into();
+        let dir = std::env::temp_dir().join(format!("nsim-study-{}", std::process::id()));
+        let md = write(&dir, &[], &cyl).unwrap();
+        let csv = std::fs::read_to_string(dir.join("cylinder_2d1.csv")).unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
+        for w in walls {
+            assert!(csv.contains(&format!("\n{},10,", w.name())), "{} missing from the CSV", w.name());
+            assert!(md.contains(&format!("\n| {} | 10 |", w.name())), "{} missing from the report", w.name());
+        }
+    }
+
+    #[test]
     fn richardson_rejects_oscillating_values() {
         assert!(richardson(&[1.0, 2.0, 1.5]).is_none());
         assert!(richardson(&[1.0, 2.0]).is_none());
+    }
+
+    #[test]
+    fn richardson_rejects_differences_that_do_not_shrink() {
+        assert!(richardson(&[3.0, 2.0, 1.0]).is_none());
+        assert!(richardson(&[4.0, 3.0, 1.0]).is_none());
+        assert!(richardson(&[f64::NAN, 2.0, 1.0]).is_none());
     }
 }

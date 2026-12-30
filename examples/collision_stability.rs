@@ -18,7 +18,7 @@ fn main() {
         let mut died = None;
         for t in 0..steps {
             s.step();
-            if t % 500 == 0 && (!s.lbm.is_healthy() || s.lbm.max_speed() > 0.5) {
+            if (t % 500 == 0 || t + 1 == steps) && (!s.lbm.is_healthy() || s.lbm.max_speed() > 0.5) {
                 died = Some(t);
                 break;
             }

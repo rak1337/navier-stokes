@@ -38,6 +38,8 @@ pub struct Engine {
     pub default_view: View,
     pub thermal: bool,
     pub re: f64,
+    /// Rayleigh number of a thermal scenario.
+    pub ra: Option<f64>,
     pub ma: f64,
     pub cs: f64,
     jobs: Sender<Job>,
@@ -114,6 +116,7 @@ impl Engine {
             default_view: View::Mode(Mode::Art),
             thermal: false,
             re: 0.0,
+            ra: None,
             ma: 0.0,
             cs: 0.0,
             jobs,
@@ -166,6 +169,7 @@ impl Engine {
         self.default_view = default_view(&sim);
         self.thermal = sim.thermal.is_some();
         self.re = sim.reynolds();
+        self.ra = sim.rayleigh();
         self.ma = sim.mach();
         self.cs = sim.lbm.smagorinsky as f64;
         self.probe_at = None;
@@ -227,6 +231,7 @@ impl Engine {
     pub fn set_re(&mut self, re: f64) {
         if re > 0.0 {
             let nu = (self.flow.u_ref as f64 * self.flow.l_ref as f64 / re) as Real;
+            self.ra = self.ra.map(|ra| ra * self.flow.viscosity() as f64 / nu as f64);
             self.flow.set_viscosity(nu);
             self.re = re;
             let _ = self.jobs.send(Job::Viscosity(nu));

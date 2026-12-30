@@ -47,6 +47,7 @@ pub struct Live<'a> {
     pub probe: Option<&'a ProbeData>,
     pub view: View,
     pub thermal: bool,
+    pub ra: Option<f64>,
 }
 
 pub const CHAPTERS: [&str; 11] = [
@@ -286,10 +287,10 @@ fn numbers(ui: &mut egui::Ui, eqs: &mut Eqs, live: &Live, out: &mut Vec<Action>)
     p(ui, "Measure lengths in L (the body size), speeds in U (the free stream) and pressure in ρU². The equation keeps its form and one number is left over:");
     eqs.centred(ui, "nondim", || row(vec![d(u(), i("t")), op("+"), u(), op("·"), t("∇"), u(), op("="), t("−"), t("∇"), i("p"), op("+"), frac(t("1"), i("Re")), sup(t("∇"), t("2")), u()]), EQ, WHITE, "∂u/∂t + u·∇u = −∇p + (1/Re)∇²u");
     eqs.centred(ui, "re", || row(vec![i("Re"), op("="), frac(row(vec![i("U"), i("L")]), i("ν")), op("="), frac(t("inertia"), t("viscosity"))]), EQ, WHITE, "Re = UL/ν");
-    p(ui, &format!("This is the most important idea in fluid mechanics. Two flows with the same shape and the same Re are the same flow, at any size and in any fluid. A 1 cm wire in a 1.5 cm/s breeze, a 1 m pillar in a 1.5 mm/s current of air, and the {} here at Re {:.0}: identical patterns. That is why wind tunnels use scale models, and why the studio can work in lattice units.", live.scenario, live.re));
+    p(ui, &format!("This is the most important idea in fluid mechanics. Two flows with the same shape and the same Re are the same flow, at any size and in any fluid. A 1 cm wire in a 1.5 cm/s breeze and a 1 m pillar in a 0.15 mm/s current of air are both at Re 10: identical patterns. The {} here is at Re {:.0}. That is why wind tunnels use scale models, and why the studio can work in lattice units.", live.scenario, live.re));
     h(ui, "What Re does: the cylinder");
     let regimes = [
-        ("< 5", "Creeping flow. Viscosity wins; the flow hugs the body front and back.", 3.0),
+        ("< 5", "Creeping flow. Viscosity wins; the flow hugs the body front and back.", f64::NAN),
         ("5 – 47", "Two steady vortices sit behind the body; they grow with Re.", 30.0),
         ("47 – 190", "The pair goes unstable and sheds alternately: the von Kármán vortex street. St ≈ 0.12–0.2.", 150.0),
         ("190 – 3·10⁵", "In 3D the wake turns turbulent; the boundary layer still separates laminar. C_d ≈ 1–1.2, St ≈ 0.2.", 3000.0),
@@ -301,7 +302,6 @@ fn numbers(ui: &mut egui::Ui, eqs: &mut Eqs, live: &Live, out: &mut Vec<Action>)
             |ui| { ui.add(egui::Label::new(what).wrap()); },
             |ui| {
                 if re.is_finite() {
-                    let re = re.max(10.0);
                     if ui.small_button(format!("Re {re:.0}")).on_hover_text("Run the cylinder here").clicked() {
                         out.push(Action::Try(Try { scenario: "cylinder", re: Some(re), ..Default::default() }));
                     }
@@ -315,7 +315,7 @@ fn numbers(ui: &mut egui::Ui, eqs: &mut Eqs, live: &Live, out: &mut Vec<Action>)
         ("Strouhal", || row(vec![i("St"), op("="), frac(row(vec![i("f"), i("L")]), i("U"))]), "St = fL/U", "Shedding frequency, made dimensionless. About 0.2 for almost any bluff body over a huge range of Re.", live.st.map_or("–".into(), |v| format!("{v:.3}"))),
         ("Drag", || row(vec![sub(i("C"), i("d")), op("="), frac(sub(i("F"), i("d")), row(vec![frac(t("1"), t("2")), i("ρ"), sup(i("U"), t("2")), i("L")]))]), "C_d = F_d / (½ρU²L)", "Force along the stream, divided by the dynamic pressure times the size.", if live.has_forces { format!("{:+.3}", live.cd) } else { "–".into() }),
         ("Lift", || row(vec![sub(i("C"), i("l")), op("="), frac(sub(i("F"), i("l")), row(vec![frac(t("1"), t("2")), i("ρ"), sup(i("U"), t("2")), i("L")]))]), "C_l = F_l / (½ρU²L)", "Force across the stream. Oscillates in a vortex street; steady and positive on a lifting wing.", if live.has_forces { format!("{:+.3}", live.cl) } else { "–".into() }),
-        ("Rayleigh", || row(vec![i("Ra"), op("="), frac(row(vec![i("g"), i("β"), t("Δ"), i("T"), sp(0.05), sup(i("H"), t("3"))]), row(vec![i("ν"), i("κ")]))]), "Ra = gβΔT·H³/(νκ)", "Buoyancy against diffusion of heat and momentum. Convection starts at Ra ≈ 1708.", if live.thermal { "live".into() } else { "–".into() }),
+        ("Rayleigh", || row(vec![i("Ra"), op("="), frac(row(vec![i("g"), i("β"), t("Δ"), i("T"), sp(0.05), sup(i("H"), t("3"))]), row(vec![i("ν"), i("κ")]))]), "Ra = gβΔT·H³/(νκ)", "Buoyancy against diffusion of heat and momentum. Convection starts at Ra ≈ 1708.", live.ra.map_or("–".into(), sci)),
         ("Prandtl", || row(vec![i("Pr"), op("="), frac(i("ν"), i("κ"))]), "Pr = ν/κ", "How fast momentum spreads compared with heat. Air 0.71, water 7, oils 100+.", "–".into()),
     ];
     for (name, node, fallback, what, val) in rows {
@@ -564,7 +564,7 @@ fn scenario(ui: &mut egui::Ui, live: &Live, out: &mut Vec<Action>) {
                 "Drag in the Forces plot; it scales with U² at fixed C_d.",
             ]);
             reference(ui, "Top-down 2D cuts show the wakes, not the downforce: that needs the side view and 3D.");
-            tries.push(("short car".into(), Try { knobs: vec![("size", 0.5)], ..tr("racecar") }));
+            tries.push(("narrow channel".into(), Try { knobs: vec![("size", 0.5)], ..tr("racecar") }));
         }
         "ground-effect" => {
             p(ui, "The same kind of car seen from the side, cut through a sidepod. The body is an upside-down wing, raked nose-down: air squeezed into the narrow gap at its lowest point speeds up and its pressure drops, then the rising underside behind it slows the air again, like a diffuser. The rear wing adds more. The wheels sit outboard of this cut, so they are drawn but the air passes under the body between them.");
